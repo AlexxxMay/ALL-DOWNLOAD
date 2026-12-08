@@ -559,3 +559,83 @@ main::-webkit-scrollbar-thumb {
 main::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* ------------------------------------------------- кнопка «Свойства» */
+
+.header-btn {
+  margin-left: auto;
+}
+
+/* ------------------------------------------------- окно «Свойства» */
+
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 6, 12, 0.66);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  backdrop-filter: blur(3px);
+}
+
+.modal-box {
+  width: min(560px, calc(100vw - 48px));
+  max-height: calc(100vh - 80px);
+  overflow: auto;
+  background: #14141f;
+  border: 1px solid var(--card-border, #26263a);
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.modal-head h3 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: 0.6px;
+}
+
+.props-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.props-row {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 10px;
+  padding: 7px 10px;
+  background: #1a1a28;
+  border: 1px solid #24243a;
+  border-radius: 8px;
+}
+
+.props-row dt {
+  color: var(--text-dim, #9a9ab4);
+  font-size: 12.5px;
+}
+
+.props-row dd {
+  margin: 0;
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.props-credit {
+  margin-top: 14px;
+  text-align: center;
+  color: #8f84ff;
+  font-size: 13px;
+  letter-spacing: 0.4px;
+}

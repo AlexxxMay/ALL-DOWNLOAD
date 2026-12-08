@@ -2,8 +2,6 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; img-src 'self' data: https:; style-src 'self'; script-src 'self'; connect-src 'self'">
   <title>ALL-DOWNLOAD</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -28,6 +26,7 @@
       <h1>ALL-DOWNLOAD</h1>
       <p class="subtitle">Менеджер загрузки видео</p>
     </div>
+    <button id="propsBtn" class="btn ghost small header-btn" type="button">Свойства</button>
   </header>
 
   <main>
@@ -118,6 +117,18 @@
     <span id="statusText">Готово — вставьте ссылку на видео</span>
     <span class="credit">Designed by Alex Abm</span>
   </footer>
+
+  <!-- Свойства приложения -->
+  <div id="propsModal" class="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="propsTitle">
+      <div class="modal-head">
+        <h3 id="propsTitle">Свойства приложения</h3>
+        <button id="propsClose" class="btn ghost small" type="button">Закрыть</button>
+      </div>
+      <dl id="propsList" class="props-list"></dl>
+      <div class="props-credit">Designed by Alex Abm</div>
+    </div>
+  </div>
 
   <script src="renderer.js"></script>
 </body>

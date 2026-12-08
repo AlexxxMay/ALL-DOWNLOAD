@@ -3,7 +3,7 @@
 
 /**
  * Скачивает внешние бинарные компоненты (yt-dlp, ffmpeg, ffprobe)
- * в каталог resources/bin для выбранной целевой платформы.
+ * в каталог src-tauri/resources/bin для выбранной целевой платформы.
  *
  * Использование:
  *   node scripts/fetch-binaries.js
@@ -21,7 +21,7 @@ const https = require('https');
 const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const OUT_DIR = path.join(ROOT, 'resources', 'bin');
+const OUT_DIR = path.join(ROOT, 'src-tauri', 'resources', 'bin');
 
 function parseArgs() {
   const args = { target: process.platform, arch: process.arch };
@@ -296,5 +296,5 @@ async function fetchNpmBinary(pkgName, binRe, outName, label, target) {
     for (const e of errors) console.error('  - ' + e);
     process.exit(1);
   }
-  console.log('\nГотово. Все бинарники сохранены в resources/bin.');
+  console.log('\nГотово. Все бинарники сохранены в src-tauri/resources/bin.');
 })().catch((e) => fail(e.message));

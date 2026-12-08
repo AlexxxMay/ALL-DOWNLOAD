@@ -1,8 +1,32 @@
 'use strict';
 
-/* Логика окна приложения ALL-DOWNLOAD (рендерер). */
+/* Логика окна приложения ALL-DOWNLOAD (рендерер, Tauri v2). */
 
-const api = window.api;
+/* Мост к Tauri: IPC-команды и события. */
+const T = window.__TAURI__;
+const invoke = T && T.core ? T.core.invoke.bind(T.core) : null;
+const listen = T && T.event ? T.event.listen.bind(T.event) : null;
+
+const api = {
+  getSettings: () => invoke('get_settings'),
+  selectFolder: () => invoke('select_folder'),
+  getClipboard: () => invoke('get_clipboard'),
+  analyze: (input) => invoke('analyze', { input }),
+  startDownload: (p) => invoke('start_download', {
+    url: p.url,
+    qualityId: p.qualityId,
+    audioTrackId: p.audioTrackId,
+    audioFormatId: p.audioFormatId,
+    dir: p.dir,
+    qualityLabel: p.qualityLabel,
+    audioTrackLabel: p.audioTrackLabel,
+  }),
+  cancelDownload: (id) => invoke('cancel_download', { id }),
+  listDownloads: () => invoke('list_downloads'),
+  openFolder: (target) => invoke('open_folder', { target }),
+  getProperties: () => invoke('get_properties'),
+  onUpdate: (cb) => listen('download-update', (e) => cb(e.payload)),
+};
 
 const el = {
   urlInput: document.getElementById('urlInput'),
@@ -29,6 +53,10 @@ const el = {
   emptyState: document.getElementById('emptyState'),
   openFolderBtn: document.getElementById('openFolderBtn'),
   statusText: document.getElementById('statusText'),
+  propsBtn: document.getElementById('propsBtn'),
+  propsModal: document.getElementById('propsModal'),
+  propsList: document.getElementById('propsList'),
+  propsClose: document.getElementById('propsClose'),
 };
 
 let current = null; // последний проанализированный ролик
@@ -309,11 +337,15 @@ function renderJob(job, prepend) {
   actions.onclick = async (ev) => {
     const btn = ev.target.closest('button');
     if (!btn) return;
-    if (btn.dataset.act === 'cancel') {
-      await api.cancelDownload(job.id);
-      setStatus('Загрузка отменена');
-    } else if (btn.dataset.act === 'open') {
-      await api.openFolder(job.file || job.dir);
+    try {
+      if (btn.dataset.act === 'cancel') {
+        await api.cancelDownload(job.id);
+        setStatus('Загрузка отменена');
+      } else if (btn.dataset.act === 'open') {
+        await api.openFolder(job.file || job.dir);
+      }
+    } catch (e) {
+      showError(String(e));
     }
   };
 }
@@ -340,16 +372,25 @@ el.pasteBtn.addEventListener('click', async () => {
 });
 
 el.folderBtn.addEventListener('click', async () => {
-  const res = await api.selectFolder();
-  if (res && res.ok) {
-    el.folderInput.value = res.dir;
-    setStatus(`Папка сохранения: ${res.dir}`);
-    clearError();
+  try {
+    const res = await api.selectFolder();
+    if (res && res.ok) {
+      el.folderInput.value = res.dir;
+      setStatus(`Папка сохранения: ${res.dir}`);
+      clearError();
+    }
+  } catch (e) {
+    showError('Не удалось выбрать папку: ' + String(e));
   }
 });
 
 el.openFolderBtn.addEventListener('click', () => {
-  api.openFolder(el.folderInput.value.trim() || null);
+  const t = el.folderInput.value.trim();
+  if (!t) {
+    showError('Папка загрузок не задана.');
+    return;
+  }
+  api.openFolder(t).catch((e) => showError(String(e)));
 });
 
 el.downloadBtn.addEventListener('click', startDownload);
@@ -360,11 +401,66 @@ el.qualitySelect.addEventListener('change', () => {
 el.audioTrackSelect.addEventListener('change', updatePickHint);
 el.audioFormatSelect.addEventListener('change', updatePickHint);
 
-api.onUpdate((job) => renderJob(job, true));
+/* Подписка на события прогресса (защита: API может не подняться). */
+if (listen) {
+  api.onUpdate((job) => renderJob(job, true)).catch((e) =>
+    console.error('Не удалось подписаться на события:', e)
+  );
+} else {
+  console.error('Tauri event API недоступен');
+}
+
+/* ------------------------------------------------- свойства приложения */
+
+function propsRows(p) {
+  return [
+    ['Программа', 'ALL-DOWNLOAD'],
+    ['Версия', p.appVersion],
+    ['Платформа', p.platform],
+    ['Сборка', p.packaged ? 'упакованная' : 'разработка'],
+    ['Каталог установки', p.installDir],
+    ['Папка загрузок', p.downloadDir],
+    ['yt-dlp', p.ytDlp],
+    ['ffmpeg', p.ffmpeg],
+    ['Разработчик', p.credit],
+  ];
+}
+
+async function openProps() {
+  try {
+    const p = await api.getProperties();
+    el.propsList.innerHTML = propsRows(p)
+      .map(([k, v]) => `<div class="props-row"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`)
+      .join('');
+  } catch (e) {
+    showError('Не удалось получить свойства: ' + String(e));
+    return;
+  }
+  el.propsModal.hidden = false;
+}
+
+el.propsBtn.addEventListener('click', openProps);
+el.propsClose.addEventListener('click', () => {
+  el.propsModal.hidden = true;
+});
+el.propsModal.addEventListener('click', (e) => {
+  if (e.target === el.propsModal) el.propsModal.hidden = true;
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && el.propsModal && !el.propsModal.hidden) {
+    el.propsModal.hidden = true;
+  }
+});
 
 /* ------------------------------------------------------------- старт */
 
 (async function init() {
+  if (!invoke) {
+    showError('Ядро приложения не загружено: Tauri API недоступен.');
+    setStatus('Ошибка запуска');
+    return;
+  }
+
   try {
     const st = await api.getSettings();
     if (st && st.downloadDir) el.folderInput.value = st.downloadDir;
