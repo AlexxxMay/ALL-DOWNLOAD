@@ -36,6 +36,7 @@ jobs:
             builder_args: --linux
             fetch_target: linux
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -55,8 +56,28 @@ jobs:
       - name: Fetch yt-dlp / ffmpeg
         run: node scripts/fetch-binaries.js --target=${{ matrix.fetch_target }}
 
+      # libfuse нужен для запуска appimagetool (это AppImage) на ubuntu 24.04
+      - name: Install FUSE for AppImage (linux)
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update -qq && (sudo apt-get install -y -qq libfuse2t64 || sudo apt-get install -y -qq libfuse2 || true)
+
       - name: Build installers
-        run: npx electron-builder ${{ matrix.builder_args }}
+        shell: bash
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          set -o pipefail
+          if ! npx electron-builder ${{ matrix.builder_args }} --publish never 2>&1 | tee build.log; then
+            ERRMSG=$(tail -n 80 build.log | tail -c 6000 | sed -e 's/\r$//' -e 's/%/%25/g' | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')
+            echo "::error title=electron-builder failed (${{ matrix.platform }})::${ERRMSG}"
+            {
+              echo "### electron-builder failed (${{ matrix.platform }})"
+              echo '```text'
+              tail -n 100 build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
