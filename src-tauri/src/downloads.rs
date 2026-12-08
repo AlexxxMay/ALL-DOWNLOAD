@@ -140,7 +140,7 @@ impl Downloads {
                 let stderr = child.stderr.take();
                 job.child = Some(child);
                 let snap0 = job.snap.clone();
-                self.inner.lock().unwrap().insert(id, job);
+                self.inner.lock().unwrap().jobs.insert(id, job);
                 emit_snap(&app, &snap0);
 
                 if let Some(so) = stdout {
@@ -175,7 +175,7 @@ impl Downloads {
                 job.snap.status_text = "Ошибка".into();
                 job.snap.error = Some(e);
                 let snap0 = job.snap.clone();
-                self.inner.lock().unwrap().insert(id, job);
+                self.inner.lock().unwrap().jobs.insert(id, job);
                 emit_snap(&app, &snap0);
             }
         }
