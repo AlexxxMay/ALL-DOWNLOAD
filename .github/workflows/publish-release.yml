@@ -1,0 +1,55 @@
+name: Publish release assets
+
+# Одноразовая публикация ассетов уже собранного прогона в GitHub Release.
+# Использует диагностику через аннотации (логи раннеров недоступны).
+
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: 'ID прогона со сборочными артефактами'
+        required: true
+        type: string
+      tag:
+        description: 'Тег релиза (например v0.0.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: Upload assets (${{ inputs.tag }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run-id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifacts
+          merge-multiple: true
+
+      - name: Upload assets to release
+        shell: bash
+        run: |
+          set -o pipefail
+          TAG="${{ inputs.tag }}"
+          REPO="${{ github.repository }}"
+          ls -la artifacts/ 2>&1 | tee publish.log
+          ok=0
+          for i in 1 2 3; do
+            if gh release upload "$TAG" artifacts/* --repo "$REPO" --clobber 2>&1 | tee -a publish.log; then
+              ok=1
+              break
+            fi
+            echo "upload attempt $i failed, retrying…" | tee -a publish.log
+            sleep 10
+          done
+          if [ "$ok" != "1" ]; then
+            ERRMSG=$(sed -e 's/%/%25/g' publish.log | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')
+            echo "::error title=release upload failed (${{ inputs.tag }})::${ERRMSG}"
+            exit 1
+          fi
+          gh release view "$TAG" --repo "$REPO" 2>&1 | tee -a publish.log
