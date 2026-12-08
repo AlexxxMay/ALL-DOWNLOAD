@@ -477,7 +477,12 @@ pub fn pick_video_download(
     };
 
     if target.is_none() {
-        let pool = video_pool(info);
+        // пул — все форматы без storyboard: иначе аудио-дорожки (без высоты)
+        // не попадают в кандидаты и слияние невозможно
+        let pool: Vec<&Value> = formats_array(info)
+            .into_iter()
+            .filter(|f| !is_storyboard(f))
+            .collect();
         let v: Vec<&Value> = pool.iter().copied().filter(|f| is_video_only(f)).collect();
         let a: Vec<&Value> = pool.iter().copied().filter(|f| is_audio_only(f)).collect();
         if let Some(cf) = pool.iter().copied().find(|f| is_combined(f)) {
@@ -533,7 +538,16 @@ pub fn pick_video_download(
 
     // Конкретное качество
     let (th, _tf) = target.unwrap();
-    if let Some(cf) = pick_combined(info, Some((th, _tf))) {
+    let all: Vec<&Value> = formats_array(info)
+        .into_iter()
+        .filter(|f| !is_storyboard(f))
+        .collect();
+    // combined с высотой ≤ target — приоритет
+    if let Some(cf) = all
+        .iter()
+        .copied()
+        .find(|f| is_combined(f) && matches!(height_of(f), Some(h) if h <= th))
+    {
         return Ok(Pick {
             mode: "video",
             format_spec: as_str(cf, "format_id").ok_or(ERR_NO_FORMATS)?.to_string(),
@@ -543,16 +557,19 @@ pub fn pick_video_download(
         });
     }
 
-    let mut cands: Vec<&Value> = video_pool(info)
-        .into_iter()
+    // видео ≤ target (аудио-дорожки без высоты — берутся целиком)
+    let v: Vec<&Value> = all
+        .iter()
+        .copied()
         .filter(|f| {
-            match height_of(f) {
-                Some(h) => h <= th,
-                None => false,
-            }
+            is_video_only(f) && matches!(height_of(f), Some(h) if h <= th)
         })
         .collect();
-    if cands.is_empty() {
+    let a: Vec<&Value> = all.iter().copied().filter(|f| is_audio_only(f)).collect();
+    if v.is_empty() && a.is_empty() && all.iter().all(|f| !is_video_only(f)) {
+        return Err(ERR_NO_FORMATS.into());
+    }
+    if v.is_empty() {
         let mut avail: Vec<u64> = video_pool(info).iter().filter_map(|f| height_of(f)).collect();
         avail.sort_unstable();
         avail.dedup();
@@ -565,9 +582,9 @@ pub fn pick_video_download(
             avail.iter().map(|h| format!("{}p", h)).collect::<Vec<_>>().join(", ")
         ));
     }
+    let mut cands = v;
     cands = sort_video_candidates(cands);
-    let v: Vec<&Value> = cands.iter().copied().filter(|f| is_video_only(f)).collect();
-    let a: Vec<&Value> = cands.iter().copied().filter(|f| is_audio_only(f)).collect();
+    let v = cands;
     let best_v = pick_audio_or_video_any(&v, lang.as_deref(), &["m4a", "aac", "mp4", "ogg", "opus", "webm", "flac"]);
     let best_a = pick_audio_or_video_any(&a, lang.as_deref(), &["m4a", "aac", "ogg", "opus", "mp4", "webm", "flac"]);
     match (best_v, best_a) {
