@@ -8,13 +8,60 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      publish-run-id:
+        description: 'ID прогона со сборочными артефактами (публикация без сборки)'
+        required: false
+        type: string
+      publish-tag:
+        description: 'Тег релиза для публикации (например v0.0.1)'
+        required: false
+        type: string
 
 permissions:
   contents: write
 
 jobs:
+  # Публикация ассетов уже собранного прогона (без пересборки)
+  publish:
+    name: Publish release assets
+    if: github.event_name == 'workflow_dispatch' && inputs.publish-run-id != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.publish-run-id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifacts
+          merge-multiple: true
+
+      - name: Upload assets to release
+        shell: bash
+        run: |
+          set -o pipefail
+          TAG="${{ inputs.publish-tag }}"
+          REPO="${{ github.repository }}"
+          ls -la artifacts/ 2>&1 | tee publish.log
+          ok=0
+          for i in 1 2 3; do
+            if gh release upload "$TAG" artifacts/* --repo "$REPO" --clobber 2>&1 | tee -a publish.log; then
+              ok=1
+              break
+            fi
+            echo "upload attempt $i failed, retrying…" | tee -a publish.log
+            sleep 10
+          done
+          if [ "$ok" != "1" ]; then
+            ERRMSG=$(sed -e 's/%/%25/g' publish.log | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')
+            echo "::error title=release upload failed (${{ inputs.publish-tag }})::${ERRMSG}"
+            exit 1
+          fi
+          gh release view "$TAG" --repo "$REPO" 2>&1 | tee -a publish.log
+
   build:
     name: Build (${{ matrix.platform }})
+    if: github.event_name != 'workflow_dispatch' || inputs.publish-run-id == ''
     strategy:
       fail-fast: false
       matrix:
