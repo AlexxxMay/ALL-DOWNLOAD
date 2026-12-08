@@ -68,7 +68,17 @@ jobs:
           sudo apt-get install -y -qq libfuse2t64 || sudo apt-get install -y -qq libfuse2 || true
 
       - name: Fetch yt-dlp / ffmpeg
-        run: node scripts/fetch-binaries.js --target=${{ matrix.fetch_target }}
+        shell: bash
+        run: |
+          for i in 1 2 3; do
+            if node scripts/fetch-binaries.js --target=${{ matrix.fetch_target }}; then
+              exit 0
+            fi
+            echo "fetch attempt $i failed, retrying…"
+            sleep $((i * 10))
+          done
+          echo "::error title=fetch-binaries failed (${{ matrix.platform }})::all3 attempts failed"
+          exit 1
 
       - name: Unit tests (cargo test)
         shell: bash
