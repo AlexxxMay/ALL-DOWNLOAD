@@ -27,8 +27,10 @@ jobs:
             os: windows-latest
             builder_args: --win
             fetch_target: win32
+          # macos-15-intel (x64): у arm64-раннеров macOS бывают проблемы
+          # с доступностью мощностей, а сборка DMG одинакова на любой архитектуре
           - platform: macos
-            os: macos-latest
+            os: macos-15-intel
             builder_args: --mac
             fetch_target: darwin
           - platform: linux
