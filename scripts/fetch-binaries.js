@@ -212,11 +212,21 @@ async function fetchYtDlp(target, arch) {
   const url = `https://github.com/yt-dlp/yt-dlp/releases/download/${tag}/${assetName}`;
   log(`yt-dlp ${tag}: скачивание ${assetName}…`);
   const tmp = dest + '.tmp';
-  try {
-    await downloadFile(url, tmp);
-  } catch (e) {
-    fs.rmSync(tmp, { force: true });
-    log(`Скачивание с GitHub не удалось (${e.message})…`);
+  let dlErr = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      await downloadFile(url, tmp);
+      dlErr = null;
+      break;
+    } catch (e) {
+      dlErr = e;
+      fs.rmSync(tmp, { force: true });
+      log(`Скачивание с GitHub не удалось, попытка ${attempt}/3 (${e.message})…`);
+      if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 5000));
+    }
+  }
+  if (dlErr) {
+    log(`Скачивание с GitHub не удалось (${dlErr.message})…`);
     await fetchYtDlpPyPI(target);
     return;
   }
@@ -255,7 +265,7 @@ async function fetchNpmBinary(pkgName, binRe, outName, label, target) {
 (async () => {
   const { target, arch } = parseArgs();
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  console.log(`Цель: ${target}/${arch} → ${path.relative(ROOT, OUT_DIR) || 'resources'}/bin/`);
+  console.log(`Цель: ${target}/${arch} → ${path.relative(ROOT, OUT_DIR) || 'resources'}`);
 
   const plat = `${target}-${arch}`;
   const isWin = target === 'win32';

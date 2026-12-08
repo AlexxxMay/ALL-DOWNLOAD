@@ -70,14 +70,16 @@ jobs:
       - name: Fetch yt-dlp / ffmpeg
         shell: bash
         run: |
+          set -o pipefail
           for i in 1 2 3; do
-            if node scripts/fetch-binaries.js --target=${{ matrix.fetch_target }}; then
+            if node scripts/fetch-binaries.js --target=${{ matrix.fetch_target }} 2>&1 | tee fetch.log; then
               exit 0
             fi
             echo "fetch attempt $i failed, retrying…"
             sleep $((i * 10))
           done
-          echo "::error title=fetch-binaries failed (${{ matrix.platform }})::all3 attempts failed"
+          ERRMSG=$(tail -c 5000 fetch.log | sed -e 's/%/%25/g' | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')
+          echo "::error title=fetch-binaries failed (${{ matrix.platform }})::${ERRMSG}"
           exit 1
 
       - name: Unit tests (cargo test)
