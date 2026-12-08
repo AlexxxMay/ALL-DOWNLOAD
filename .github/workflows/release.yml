@@ -75,12 +75,19 @@ jobs:
         run: |
           set -o pipefail
           if ! cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | tee test.log; then
-            ERRMSG=$(tail -n 80 test.log | tail -c 6000 | sed -e 's/\r$//' -e 's/%/%25/g' | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')
-            echo "::error title=cargo test failed (${{ matrix.platform }})::${ERRMSG}"
+            sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\r$//' test.log | tail -n 400 > errtail.txt
+            rm -f errchunk*
+            split -b 5000 -d errtail.txt errchunk
+            n=0
+            for chunk in errchunk*; do
+              n=$((n+1)); [ "$n" -gt 6 ] && break
+              ERRMSG=$(sed -e 's/%/%25/g' "$chunk" | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')
+              echo "::error title=cargo test failed (${{ matrix.platform }}, part ${n})::${ERRMSG}"
+            done
             {
               echo "### cargo test failed (${{ matrix.platform }})"
               echo '```text'
-              tail -n 100 test.log
+              tail -n 150 errtail.txt
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
@@ -118,12 +125,19 @@ jobs:
             esac
           }
           if ! build 2>&1 | tee build.log; then
-            ERRMSG=$(tail -n 80 build.log | tail -c 6000 | sed -e 's/\r$//' -e 's/%/%25/g' | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')
-            echo "::error title=tauri build failed (${{ matrix.platform }})::${ERRMSG}"
+            sed -e 's/\x1b\[[0-9;]*m//g' -e 's/\r$//' build.log | tail -n 400 > errtail.txt
+            rm -f errchunk*
+            split -b 5000 -d errtail.txt errchunk
+            n=0
+            for chunk in errchunk*; do
+              n=$((n+1)); [ "$n" -gt 6 ] && break
+              ERRMSG=$(sed -e 's/%/%25/g' "$chunk" | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')
+              echo "::error title=tauri build failed (${{ matrix.platform }}, part ${n})::${ERRMSG}"
+            done
             {
               echo "### tauri build failed (${{ matrix.platform }})"
               echo '```text'
-              tail -n 120 build.log
+              tail -n 150 errtail.txt
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1

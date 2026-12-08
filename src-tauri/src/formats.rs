@@ -14,12 +14,12 @@ pub struct Opt {
     pub label: String,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Extract {
     pub audio_format: String,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Pick {
     pub mode: &'static str, // "video" | "audio"
     pub format_spec: String,
@@ -467,7 +467,7 @@ pub fn pick_video_download(
     info: &Value,
     quality_id: &str,
     audio_track_id: &str,
-    audio_format_id: &str,
+    _audio_format_id: &str,
     has_ffmpeg: bool,
 ) -> Result<Pick, String> {
     let target = parse_quality_id(quality_id)?;

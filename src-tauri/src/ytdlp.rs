@@ -2,7 +2,7 @@
 //! таймаут, разбор ошибок — порт src/main/ytdlp.js.
 
 use serde_json::Value;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};

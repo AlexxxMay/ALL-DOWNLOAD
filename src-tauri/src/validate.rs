@@ -46,6 +46,7 @@ fn host_of(url: &str) -> Option<String> {
     Some(host.trim_end_matches('.').to_lowercase())
 }
 
+#[derive(Debug)]
 pub struct Validated {
     pub url: String,
     pub site: String,
