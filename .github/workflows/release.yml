@@ -38,6 +38,8 @@ jobs:
 
       - name: Upload assets to release
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           TAG="${{ inputs.publish-tag }}"
