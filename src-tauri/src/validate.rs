@@ -1,7 +1,7 @@
 use regex::Regex;
 use std::sync::LazyLock;
 
-static RE_URL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"https?://[^\s<>\"']+").unwrap());
+static RE_URL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"https?://[^\s<>"\']+"#).unwrap());
 static RE_DOMAIN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(?:www\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+/\S*$").unwrap()
 });
