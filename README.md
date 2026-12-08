@@ -74,6 +74,20 @@ yt-dlp/ffmpeg для целевой платформы (`--target=win32|darwin|l
 Сборка DMG выполняется только на macOS (требование Electron Builder).
 Готовые установщики лежат в каталоге `dist/`.
 
+### Автоматический релиз (GitHub Actions)
+
+Файл `.github/workflows/release.yml` собирает установщики всех трёх ОС на
+гитхаб-раннерах и публикует их в GitHub Releases:
+
+```bash
+git tag v0.0.0            # версия берётся из package.json
+git push origin v0.0.0    # запускает сборку exe + dmg + AppImage/deb
+```
+
+Пуш тега `v*` запускает три параллельные сборки (Windows x64, macOS x64+arm64,
+Linux x64), после успешного завершения создаётся релиз со всеми установщиками.
+Запуск вручную возможен и через вкладку Actions → Release build → Run workflow.
+
 ---
 
 ## Тесты

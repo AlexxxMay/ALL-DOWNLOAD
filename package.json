@@ -1,14 +1,14 @@
 {
   "name": "all-download",
   "productName": "ALL-DOWNLOAD",
-  "version": "1.0.0",
+  "version": "0.0.0",
   "description": "Менеджер загрузки видео с YouTube, Rutube, ВКонтакте и Mail.ru",
   "author": "Alex Abm",
   "license": "MIT",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/*.test.js",
+    "test": "node --test \"test/*.test.js\"",
     "smoke": "node scripts/smoke-main.js",
     "e2e": "node scripts/e2e-local.js",
     "fetch-binaries": "node scripts/fetch-binaries.js",

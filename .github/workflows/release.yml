@@ -1,0 +1,102 @@
+name: Release build
+
+# Собирает установщики для Windows (exe), macOS (dmg) и Linux (AppImage/deb)
+# и публикует их в GitHub Release при пуше тега v*.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # на macOS нет сертификата подписи — пропускаем его поиск
+  CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+            builder_args: --win
+            fetch_target: win32
+          - platform: macos
+            os: macos-latest
+            builder_args: --mac
+            fetch_target: darwin
+          - platform: linux
+            os: ubuntu-latest
+            builder_args: --linux
+            fetch_target: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Fetch yt-dlp / ffmpeg
+        run: node scripts/fetch-binaries.js --target=${{ matrix.fetch_target }}
+
+      - name: Build installers
+        run: npx electron-builder ${{ matrix.builder_args }}
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.platform }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.AppImage
+            dist/*.deb
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ github.ref_name }}"
+          REPO="${{ github.repository }}"
+          echo "Artifacts:"
+          ls -la artifacts/
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/* --repo "$REPO" --clobber
+          else
+            gh release create "$TAG" artifacts/* --repo "$REPO" \
+              --title "ALL-DOWNLOAD $TAG" \
+              --generate-notes
+          fi
+          echo "Release published:"
+          gh release view "$TAG" --repo "$REPO"
