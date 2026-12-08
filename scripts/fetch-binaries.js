@@ -250,7 +250,8 @@ async function fetchNpmBinary(pkgName, binRe, outName, label, target) {
   try {
     const tgz = path.join(tmp, 'pkg.tgz');
     await downloadFile(tarball, tgz);
-    execFileSync('tar', ['-xzf', tgz, '-C', tmp], { stdio: 'pipe' });
+    // относительное имя + cwd: иначе GNU tar в Git Bash трактует "C:" как remote-host
+    execFileSync('tar', ['-xzf', 'pkg.tgz'], { cwd: tmp, stdio: 'pipe' });
     const found = findFile(path.join(tmp, 'package'), binRe, 4);
     if (!found) throw new Error(`в пакете ${pkgName} не найден бинарник`);
     const dest = path.join(OUT_DIR, outName);

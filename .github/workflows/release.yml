@@ -109,6 +109,10 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
+          if command -v cargo-tauri >/dev/null 2>&1; then
+            echo "cargo-tauri уже установлен (кэш): $(cargo tauri --version 2>/dev/null || true)"
+            exit 0
+          fi
           if ! cargo install tauri-cli --version "^2" --locked 2>&1 | tee cli.log; then
             ERRMSG=$(tail -n 60 cli.log | tail -c 6000 | sed -e 's/\r$//' -e 's/%/%25/g' | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')
             echo "::error title=cargo install tauri-cli failed (${{ matrix.platform }})::${ERRMSG}"
