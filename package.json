@@ -1,0 +1,28 @@
+{
+  "name": "all-download",
+  "productName": "ALL-DOWNLOAD",
+  "version": "1.0.0",
+  "description": "Менеджер загрузки видео с YouTube, Rutube, ВКонтакте и Mail.ru",
+  "author": "Alex Abm",
+  "license": "MIT",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "smoke": "node scripts/smoke-main.js",
+    "e2e": "node scripts/e2e-local.js",
+    "fetch-binaries": "node scripts/fetch-binaries.js",
+    "predist": "node scripts/fetch-binaries.js",
+    "dist": "electron-builder",
+    "predist:win": "node scripts/fetch-binaries.js --target=win32",
+    "dist:win": "electron-builder --win nsis --x64",
+    "predist:mac": "node scripts/fetch-binaries.js --target=darwin",
+    "dist:mac": "electron-builder --mac dmg",
+    "predist:linux": "node scripts/fetch-binaries.js --target=linux",
+    "dist:linux": "electron-builder --linux AppImage deb --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  }
+}

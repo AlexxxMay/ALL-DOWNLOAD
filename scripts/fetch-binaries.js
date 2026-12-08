@@ -1,0 +1,300 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Скачивает внешние бинарные компоненты (yt-dlp, ffmpeg, ffprobe)
+ * в каталог resources/bin для выбранной целевой платформы.
+ *
+ * Использование:
+ *   node scripts/fetch-binaries.js
+ *   node scripts/fetch-binaries.js --target=win32 --arch=x64
+ *   node scripts/fetch-binaries.js --target=darwin --arch=arm64
+ *
+ * yt-dlp берётся из официальных релизов github.com/yt-dlp/yt-dlp,
+ * ffmpeg/ffprobe — из npm-пакетов @ffmpeg-installer / @ffprobe-installer.
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const https = require('https');
+const { execFileSync } = require('child_process');
+
+const ROOT = path.resolve(__dirname, '..');
+const OUT_DIR = path.join(ROOT, 'resources', 'bin');
+
+function parseArgs() {
+  const args = { target: process.platform, arch: process.arch };
+  for (const a of process.argv.slice(2)) {
+    const m = /^--(target|arch)=(.+)$/.exec(a);
+    if (m) args[m[1]] = m[2];
+  }
+  const alias = { mac: 'darwin', osx: 'darwin', win: 'win32', windows: 'win32' };
+  args.target = alias[args.target] || args.target;
+  if (!['win32', 'darwin', 'linux'].includes(args.target)) {
+    fail(`Неизвестная платформа: ${args.target} (ожидается win32, darwin или linux)`);
+  }
+  if (args.arch === 'aarch64') args.arch = 'arm64';
+  return args;
+}
+
+function fail(msg) {
+  console.error('Ошибка: ' + msg);
+  process.exit(1);
+}
+
+function log(msg) {
+  console.log('• ' + msg);
+}
+
+// Системный набор корневых сертификатов (для корпоративных прокзи/ MITM).
+// На macOS/Windows его обычно нет — тогда используется встроенный набор Node.
+function systemCa() {
+  const candidates = [
+    '/etc/ssl/certs/ca-certificates.crt',
+    '/etc/pki/tls/certs/ca-bundle.crt',
+    '/etc/ssl/cert.pem',
+  ];
+  for (const p of candidates) {
+    try {
+      return fs.readFileSync(p);
+    } catch {}
+  }
+  return undefined;
+}
+const SYSTEM_CA = systemCa();
+
+function open(url, redirects = 5) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(
+      url,
+      { headers: { 'User-Agent': 'all-download-fetch-script' }, ...(SYSTEM_CA ? { ca: SYSTEM_CA } : {}) },
+      (res) => {
+        const code = res.statusCode || 0;
+        if (code >= 300 && code < 400 && res.headers.location && redirects > 0) {
+          res.resume();
+          const next = new URL(res.headers.location, url).toString();
+          resolve(open(next, redirects - 1));
+          return;
+        }
+        if (code !== 200) {
+          res.resume();
+          reject(new Error(`HTTP ${code}: ${url}`));
+          return;
+        }
+        resolve(res);
+      }
+    );
+    req.on('error', reject);
+  });
+}
+
+async function getJson(url) {
+  const res = await open(url);
+  const chunks = [];
+  for await (const c of res) chunks.push(c);
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+async function downloadFile(url, dest) {
+  const res = await open(url);
+  await new Promise((resolve, reject) => {
+    const ws = fs.createWriteStream(dest);
+    res.pipe(ws);
+    ws.on('finish', resolve);
+    ws.on('error', reject);
+    res.on('error', reject);
+  });
+}
+
+function findFile(dir, re, depth) {
+  if (depth < 0) return null;
+  let entries = [];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  for (const e of entries) {
+    const p = path.join(dir, e.name);
+    if (e.isFile() && re.test(e.name)) return p;
+    if (e.isDirectory()) {
+      const f = findFile(p, re, depth - 1);
+      if (f) return f;
+    }
+  }
+  return null;
+}
+
+function ytDlpAssetName(target, arch) {
+  if (target === 'win32') return 'yt-dlp.exe';
+  if (target === 'darwin') return 'yt-dlp_macos'; // универсальный бинарник (x64 + arm64)
+  if (target === 'linux') {
+    if (arch === 'arm64') return 'yt-dlp_linux_aarch64';
+    if (arch === 'arm' || arch === 'armv7l') return 'yt-dlp_linux_armv7l';
+    return 'yt-dlp_linux';
+  }
+  throw new Error(`Нет сборки yt-dlp для ${target}/${arch}`);
+}
+
+function findPython() {
+  for (const cmd of ['python3', 'python']) {
+    try {
+      execFileSync(cmd, ['--version'], { stdio: 'pipe' });
+      return cmd;
+    } catch {}
+  }
+  return null;
+}
+
+/** Резервный путь: пакет yt-dlp с PyPI + обёртка для python3 (unix). */
+async function fetchYtDlpPyPI(target) {
+  if (target === 'win32') throw new Error('резервный источник доступен только для macOS/Linux');
+  const py = findPython();
+  if (!py) throw new Error('python3 не найден — резервный источник недоступен');
+
+  log('yt-dlp (PyPI): получение информации о пакете…');
+  const meta = await getJson('https://pypi.org/pypi/yt-dlp/json');
+  const wheel = (meta.urls || []).find((u) => u.packagetype === 'bdist_wheel' && u.url);
+  if (!wheel) throw new Error('в PyPI не найден wheel-пакет yt-dlp');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'alldl-ytdlp-'));
+  try {
+    log(`yt-dlp ${meta.info.version}: скачивание ${wheel.filename}…`);
+    const whl = path.join(tmp, wheel.filename);
+    await downloadFile(wheel.url, whl);
+
+    const pylib = path.join(OUT_DIR, 'pylib');
+    fs.rmSync(pylib, { recursive: true, force: true });
+    fs.mkdirSync(pylib, { recursive: true });
+    execFileSync(py, ['-c', 'import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])', whl, pylib], {
+      stdio: 'pipe',
+    });
+    if (!fs.existsSync(path.join(pylib, 'yt_dlp', '__main__.py'))) {
+      throw new Error('не удалось извлечь пакет yt_dlp из wheel');
+    }
+
+    const dest = path.join(OUT_DIR, 'yt-dlp');
+    const wrapper =
+      '#!/bin/sh\n' +
+      '# Обёртка yt-dlp (PyPI fallback) для ALL-DOWNLOAD\n' +
+      'BASE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"\n' +
+      'PYTHONPATH="$BASE/pylib${PYTHONPATH:+:$PYTHONPATH}"\n' +
+      'export PYTHONPATH\n' +
+      'exec python3 -m yt_dlp "$@"\n';
+    fs.writeFileSync(dest, wrapper, 'utf8');
+    fs.chmodSync(dest, 0o755);
+    log(`yt-dlp ${meta.info.version} (PyPI, нужен python3) → ${path.relative(ROOT, dest)}`);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+async function fetchYtDlp(target, arch) {
+  const assetName = ytDlpAssetName(target, arch);
+  const outName = target === 'win32' ? 'yt-dlp.exe' : 'yt-dlp';
+  const dest = path.join(OUT_DIR, outName);
+
+  log('yt-dlp: определение последней версии…');
+  let tag = null;
+  try {
+    const release = await getJson('https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest');
+    tag = release.tag_name;
+  } catch (e) {
+    log(`API GitHub недоступен (${e.message}), пробуем через редирект релизов…`);
+    const res = await open('https://github.com/yt-dlp/yt-dlp/releases/latest');
+    res.resume();
+    const m = /\/tag\/(.+)$/.exec(res.responseUrl || '');
+    if (m) tag = m[1];
+  }
+  if (!tag) throw new Error('не удалось определить версию yt-dlp');
+
+  const url = `https://github.com/yt-dlp/yt-dlp/releases/download/${tag}/${assetName}`;
+  log(`yt-dlp ${tag}: скачивание ${assetName}…`);
+  const tmp = dest + '.tmp';
+  try {
+    await downloadFile(url, tmp);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    log(`Скачивание с GitHub не удалось (${e.message})…`);
+    await fetchYtDlpPyPI(target);
+    return;
+  }
+  fs.renameSync(tmp, dest);
+  if (process.platform !== 'win32') fs.chmodSync(dest, 0o755);
+  log(`yt-dlp → ${path.relative(ROOT, dest)}`);
+}
+
+async function fetchNpmBinary(pkgName, binRe, outName, label, target) {
+  const metaUrl = `https://registry.npmjs.org/${pkgName.replace('/', '%2f')}`;
+  let meta;
+  try {
+    meta = await getJson(metaUrl);
+  } catch (e) {
+    throw new Error(`пакет ${pkgName} недоступен: ${e.message}`);
+  }
+  const version = meta['dist-tags'].latest;
+  const tarball = meta.versions[version].dist.tarball;
+  log(`${label}: скачивание ${pkgName}@${version}…`);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'alldl-'));
+  try {
+    const tgz = path.join(tmp, 'pkg.tgz');
+    await downloadFile(tarball, tgz);
+    execFileSync('tar', ['-xzf', tgz, '-C', tmp], { stdio: 'pipe' });
+    const found = findFile(path.join(tmp, 'package'), binRe, 4);
+    if (!found) throw new Error(`в пакете ${pkgName} не найден бинарник`);
+    const dest = path.join(OUT_DIR, outName);
+    fs.copyFileSync(found, dest);
+    if (target !== 'win32' && process.platform !== 'win32') fs.chmodSync(dest, 0o755);
+    log(`${label} → ${path.relative(ROOT, dest)}`);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+(async () => {
+  const { target, arch } = parseArgs();
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  console.log(`Цель: ${target}/${arch} → ${path.relative(ROOT, OUT_DIR) || 'resources'}/bin/`);
+
+  const plat = `${target}-${arch}`;
+  const isWin = target === 'win32';
+  const errors = [];
+
+  try {
+    await fetchYtDlp(target, arch);
+  } catch (e) {
+    errors.push(`yt-dlp: ${e.message}`);
+  }
+
+  try {
+    await fetchNpmBinary(
+      `@ffmpeg-installer/${plat}`,
+      isWin ? /^ffmpeg\.exe$/i : /^ffmpeg$/,
+      isWin ? 'ffmpeg.exe' : 'ffmpeg',
+      'ffmpeg',
+      target
+    );
+  } catch (e) {
+    errors.push(`ffmpeg: ${e.message}`);
+  }
+
+  try {
+    await fetchNpmBinary(
+      `@ffprobe-installer/${plat}`,
+      isWin ? /^ffprobe\.exe$/i : /^ffprobe$/,
+      isWin ? 'ffprobe.exe' : 'ffprobe',
+      'ffprobe',
+      target
+    );
+  } catch (e) {
+    console.log(`• ffprobe получить не удалось (${e.message}) — это необязательно.`);
+  }
+
+  if (errors.length) {
+    console.error('\nНе удалось получить некоторые компоненты:');
+    for (const e of errors) console.error('  - ' + e);
+    process.exit(1);
+  }
+  console.log('\nГотово. Все бинарники сохранены в resources/bin.');
+})().catch((e) => fail(e.message));

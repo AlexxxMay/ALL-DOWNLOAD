@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' data: https:; style-src 'self'; script-src 'self'; connect-src 'self'">
+  <title>ALL-DOWNLOAD</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 48 48" width="40" height="40">
+        <defs>
+          <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#7c6cf7"/>
+            <stop offset="1" stop-color="#22d3ee"/>
+          </linearGradient>
+        </defs>
+        <rect x="2" y="2" width="44" height="44" rx="12" fill="url(#lg)"/>
+        <path d="M24 12v14m0 0l-6-6m6 6l6-6" stroke="#fff" stroke-width="3.4"
+              stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <path d="M13 30v3a3 3 0 003 3h16a3 3 0 003-3v-3" stroke="#fff" stroke-width="3.4"
+              stroke-linecap="round" fill="none"/>
+      </svg>
+    </div>
+    <div class="titles">
+      <h1>ALL-DOWNLOAD</h1>
+      <p class="subtitle">Менеджер загрузки видео</p>
+    </div>
+  </header>
+
+  <main>
+    <!-- Ввод ссылки -->
+    <section class="card url-card">
+      <div class="input-row">
+        <div class="url-field">
+          <input id="urlInput" type="text" spellcheck="false" autocomplete="off"
+                 placeholder="Вставьте ссылку на видео: YouTube, Rutube, ВКонтакте, Mail.ru">
+        </div>
+        <button id="pasteBtn" class="btn ghost" type="button">Вставить</button>
+        <button id="analyzeBtn" class="btn primary" type="button">Найти видео</button>
+      </div>
+      <div class="sites">
+        <span class="sites-label">Поддерживается:</span>
+        <span class="site-chip">YouTube</span>
+        <span class="site-chip">Rutube</span>
+        <span class="site-chip">ВКонтакте</span>
+        <span class="site-chip">Mail.ru</span>
+      </div>
+      <div id="analyzeStatus" class="analyze-status" hidden>
+        <span class="spinner"></span> Получение информации о видео…
+      </div>
+      <div id="errorBox" class="alert" hidden></div>
+    </section>
+
+    <!-- Карточка видео -->
+    <section id="videoCard" class="card" hidden>
+      <div class="video-head">
+        <div class="thumb-wrap">
+          <img id="thumb" alt="" hidden>
+          <div id="thumbPlaceholder" class="thumb-placeholder">▶</div>
+        </div>
+        <div class="video-meta">
+          <span id="siteBadge" class="badge"></span>
+          <h2 id="videoTitle">—</h2>
+          <div class="meta-row">
+            <span id="videoDuration" class="meta-item"></span>
+            <span id="videoAuthor" class="meta-item"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="options-grid">
+        <label class="field">
+          <span class="field-name">Качество видео</span>
+          <select id="qualitySelect"></select>
+        </label>
+
+        <label class="field">
+          <span class="field-name">Аудиодорожка</span>
+          <select id="audioTrackSelect"></select>
+        </label>
+
+        <label class="field" id="audioFormatField" hidden>
+          <span class="field-name">Формат аудио</span>
+          <select id="audioFormatSelect"></select>
+        </label>
+
+        <div class="field">
+          <span class="field-name">Папка сохранения</span>
+          <div class="folder-row">
+            <input id="folderInput" type="text" readonly>
+            <button id="folderBtn" class="btn ghost" type="button">Обзор…</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="downloadBtn" class="btn success" type="button">Скачать</button>
+        <span id="pickHint" class="pick-hint" hidden></span>
+      </div>
+    </section>
+
+    <!-- Список загрузок -->
+    <section class="card">
+      <div class="section-head">
+        <h3>Загрузки</h3>
+        <button id="openFolderBtn" class="btn ghost small" type="button">Открыть папку загрузок</button>
+      </div>
+      <ul id="downloadsList" class="downloads">
+        <li class="empty" id="emptyState">Здесь появятся ваши загрузки</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span id="statusText">Готово — вставьте ссылку на видео</span>
+    <span class="credit">Designed by Alex Abm</span>
+  </footer>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
