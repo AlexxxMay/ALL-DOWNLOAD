@@ -42,10 +42,16 @@ jobs:
           set -o pipefail
           TAG="${{ inputs.publish-tag }}"
           REPO="${{ github.repository }}"
-          ls -la artifacts/ 2>&1 | tee publish.log
+          find artifacts -type f -exec ls -la {} + 2>&1 | tee publish.log
+          mapfile -t files < <(find artifacts -type f | sort)
+          echo "файлов: ${#files[@]}" | tee -a publish.log
+          if [ "${#files[@]}" -eq0 ]; then
+            echo "::error title=release upload failed::артефакты не найдены"
+            exit1
+          fi
           ok=0
           for i in 1 2 3; do
-            if gh release upload "$TAG" artifacts/* --repo "$REPO" --clobber 2>&1 | tee -a publish.log; then
+            if gh release upload "$TAG" "${files[@]}" --repo "$REPO" --clobber 2>&1 | tee -a publish.log; then
               ok=1
               break
             fi
@@ -238,11 +244,17 @@ jobs:
           TAG="${{ github.ref_name }}"
           REPO="${{ github.repository }}"
           echo "Artifacts:"
-          ls -la artifacts/
+          find artifacts -type f -exec ls -la {} +
+          mapfile -t files < <(find artifacts -type f | sort)
+          echo "файлов: ${#files[@]}"
+          if [ "${#files[@]}" -eq0 ]; then
+            echo "::error title=release failed::артефакты не найдены"
+            exit1
+          fi
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-            gh release upload "$TAG" artifacts/* --repo "$REPO" --clobber
+            gh release upload "$TAG" "${files[@]}" --repo "$REPO" --clobber
           else
-            gh release create "$TAG" artifacts/* --repo "$REPO" \
+            gh release create "$TAG" "${files[@]}" --repo "$REPO" \
               --title "ALL-DOWNLOAD $TAG" \
               --generate-notes
           fi
