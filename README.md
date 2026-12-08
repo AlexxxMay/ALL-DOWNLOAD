@@ -50,8 +50,7 @@ node scripts/fetch-binaries.js   # скачивает yt-dlp + ffmpeg в src-tau
 cargo tauri dev                  # запуск приложения в режиме разработки
 ```
 
-Альтернатива без tauri-cli: `cargo install tauri-cli --locked`, затем `tauri dev`
-из каталога `src-tauri`.
+Альтернатива без tauri-cli: `cargo install tauri-cli --locked`, затем `cargo tauri dev`.
 
 `fetch-binaries` берёт yt-dlp из официальных релизов GitHub; при недоступности
 GitHub используется резервный источник — пакет `yt-dlp` с PyPI (нужен `python3`).
@@ -64,9 +63,9 @@ ffmpeg берётся из npm-реестра (для запуска скрип�
 ```bash
 node scripts/fetch-binaries.js --target=win32    # или darwin / linux
 cd src-tauri
-tauri build --bundles nsis      # Windows → target/release/bundle/nsis/*.exe
-tauri build --bundles dmg       # macOS   → target/release/bundle/dmg/*.dmg
-tauri build --bundles appimage,deb  # Linux → target/release/bundle/{appimage,deb}/
+cargo tauri build --bundles nsis          # Windows → target/release/bundle/nsis/*.exe
+cargo tauri build --bundles dmg           # macOS   → target/release/bundle/dmg/*.dmg
+cargo tauri build --bundles appimage,deb  # Linux   → target/release/bundle/{appimage,deb}/
 ```
 
 ### Автоматический релиз (GitHub Actions)

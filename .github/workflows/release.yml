@@ -123,14 +123,14 @@ jobs:
             case "${{ matrix.platform }}" in
               macos)
                 rustup target add aarch64-apple-darwin
-                tauri build --bundles dmg --target x86_64-apple-darwin
-                tauri build --bundles dmg --target aarch64-apple-darwin
+                cargo tauri build --bundles dmg --target x86_64-apple-darwin
+                cargo tauri build --bundles dmg --target aarch64-apple-darwin
                 ;;
               windows)
-                tauri build --bundles nsis
+                cargo tauri build --bundles nsis
                 ;;
               linux)
-                tauri build --bundles appimage,deb
+                cargo tauri build --bundles appimage,deb
                 ;;
             esac
           }
