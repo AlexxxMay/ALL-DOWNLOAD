@@ -582,9 +582,7 @@ pub fn pick_video_download(
             avail.iter().map(|h| format!("{}p", h)).collect::<Vec<_>>().join(", ")
         ));
     }
-    let mut cands = v;
-    cands = sort_video_candidates(cands);
-    let v = cands;
+    let v = sort_video_candidates(v);
     let best_v = pick_audio_or_video_any(&v, lang.as_deref(), &["m4a", "aac", "mp4", "ogg", "opus", "webm", "flac"]);
     let best_a = pick_audio_or_video_any(&a, lang.as_deref(), &["m4a", "aac", "ogg", "opus", "mp4", "webm", "flac"]);
     match (best_v, best_a) {
@@ -605,7 +603,7 @@ pub fn pick_video_download(
             Ok(Pick { mode: "video", format_spec: spec, merge_ext, extract: None, warning })
         }
         _ => {
-            let mut avail: Vec<u64> = cands.iter().filter_map(|f| height_of(f)).collect();
+            let mut avail: Vec<u64> = v.iter().filter_map(|f| height_of(f)).collect();
             avail.sort_unstable();
             avail.dedup();
             let list = if avail.is_empty() {
