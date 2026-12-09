@@ -17,6 +17,12 @@
   box-sizing: border-box;
 }
 
+/* Атрибут hidden обязан побеждать любые display-правила классов
+   (иначе .modal{display:flex} и подобные показывают скрытые элементы). */
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
