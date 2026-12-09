@@ -9,6 +9,21 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+/// Windows: не создавать окно консоли для консольных дочерних процессов
+/// (yt-dlp, powershell, taskkill) — иначе при каждом вызове мелькает
+/// пустое «окно командной строки».
+pub fn hide_console(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = cmd;
+    }
+}
+
 pub const YT_DLP_MISSING: &str =
     "Не найден yt-dlp. Запустите «npm run fetch-binaries» или установите yt-dlp и добавьте его в PATH.";
 
@@ -223,6 +238,7 @@ pub fn analyze(url: &str, resource_dir: Option<&Path>) -> Result<Value, String> 
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());
     apply_env(&mut cmd, resource_dir);
+    hide_console(&mut cmd);
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Не удалось запустить yt-dlp: {}", e))?;
@@ -325,6 +341,7 @@ pub fn spawn_download(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     apply_env(&mut cmd, resource_dir);
+    hide_console(&mut cmd);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -339,12 +356,13 @@ pub fn spawn_download(
 pub fn kill_tree(child: &mut Child) {
     #[cfg(windows)]
     {
-        let _ = Command::new("taskkill")
-            .args(["/pid", &child.id().to_string(), "/T", "/F"])
+        let mut cmd = Command::new("taskkill");
+        cmd.args(["/pid", &child.id().to_string(), "/T", "/F"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+            .stderr(Stdio::null());
+        hide_console(&mut cmd);
+        let _ = cmd.status();
         let _ = child.kill();
     }
     #[cfg(unix)]
@@ -366,10 +384,10 @@ pub fn binary_version(bin: Option<&Path>) -> String {
     let Some(b) = bin else {
         return "не найден".into();
     };
-    match Command::new(b)
-        .arg("--version")
-        .stdin(Stdio::null())
-        .output()
+    let mut cmd = Command::new(b);
+    cmd.arg("--version").stdin(Stdio::null());
+    hide_console(&mut cmd);
+    match cmd.output()
     {
         Ok(out) => String::from_utf8_lossy(&out.stdout)
             .lines()

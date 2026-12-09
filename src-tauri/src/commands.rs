@@ -74,12 +74,12 @@ pub struct ClipboardOut {
 }
 
 fn run_capture(program: &str, args: &[&str]) -> Option<String> {
-    let out = Command::new(program)
-        .args(args)
+    let mut cmd = Command::new(program);
+    cmd.args(args)
         .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
+        .stderr(Stdio::null());
+    ytdlp::hide_console(&mut cmd);
+    let out = cmd.output().ok()?;
     if !out.status.success() {
         return None;
     }
@@ -119,21 +119,6 @@ pub fn get_clipboard() -> Result<ClipboardOut, String> {
 
 // ─────────────────────────── анализ ───────────────────────────
 
-fn fmt_duration(secs: f64) -> Option<String> {
-    if !secs.is_finite() || secs <= 0.0 {
-        return None;
-    }
-    let total = secs.round() as u64;
-    let h = total / 3600;
-    let m = (total % 3600) / 60;
-    let s = total % 60;
-    Some(if h > 0 {
-        format!("{}:{:02}:{:02}", h, m, s)
-    } else {
-        format!("{}:{:02}", m, s)
-    })
-}
-
 fn title_of(info: &serde_json::Value, fallback: &str) -> String {
     info.get("title")
         .and_then(|t| t.as_str())
@@ -161,11 +146,14 @@ pub struct AnalyzeOut {
     pub url: String,
     pub site: String,
     pub title: String,
-    pub duration: Option<String>,
+    pub author: Option<String>,
+    /// Длительность в СЕКУНДАХ (фронтенд сам форматирует).
+    pub duration: Option<f64>,
     pub thumbnail: Option<String>,
-    pub formats: Vec<Opt>,
+    pub qualities: Vec<Opt>,
     pub audio_tracks: Vec<Opt>,
     pub audio_formats: Vec<Opt>,
+    pub download_dir: String,
 }
 
 #[tauri::command]
@@ -210,18 +198,27 @@ pub async fn analyze(
     let duration = info
         .get("duration")
         .and_then(|d| d.as_f64())
-        .and_then(fmt_duration);
+        .filter(|d| d.is_finite() && *d > 0.0);
+    let author = info
+        .get("uploader")
+        .or_else(|| info.get("channel"))
+        .or_else(|| info.get("creator"))
+        .and_then(|a| a.as_str())
+        .map(String::from);
+    let download_dir = state.settings.lock().unwrap().settings.download_dir.clone();
 
     Ok(AnalyzeOut {
         ok: true,
         url: v.url,
         site: v.site,
         title: title_of(&info, ""),
+        author,
         duration,
         thumbnail,
-        formats: formats::build_quality_options(&info),
+        qualities: formats::build_quality_options(&info),
         audio_tracks: formats::build_audio_track_options(&info),
         audio_formats: formats::build_audio_format_options(),
+        download_dir,
     })
 }
 

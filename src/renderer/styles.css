@@ -645,3 +645,12 @@ main::-webkit-scrollbar-track {
   font-size: 13px;
   letter-spacing: 0.4px;
 }
+
+/* ------------------------------------- папка в окне «Свойства» */
+
+.props-folder {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

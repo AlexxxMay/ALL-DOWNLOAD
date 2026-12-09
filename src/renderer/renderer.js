@@ -57,6 +57,8 @@ const el = {
   propsModal: document.getElementById('propsModal'),
   propsList: document.getElementById('propsList'),
   propsClose: document.getElementById('propsClose'),
+  propsFolderInput: document.getElementById('propsFolderInput'),
+  propsFolderBtn: document.getElementById('propsFolderBtn'),
 };
 
 let current = null; // последний проанализированный ролик
@@ -145,7 +147,14 @@ async function analyze() {
     return;
   }
 
-  renderVideoCard(res);
+  try {
+    renderVideoCard(res);
+  } catch (e) {
+    console.error('renderVideoCard:', e);
+    showError('Не удалось показать карточку видео: ' + String(e));
+    setStatus('Ошибка отображения видео');
+    return;
+  }
   setStatus(`Найдено: ${res.title}`);
 }
 
@@ -371,18 +380,22 @@ el.pasteBtn.addEventListener('click', async () => {
   }
 });
 
-el.folderBtn.addEventListener('click', async () => {
+async function chooseFolder() {
   try {
     const res = await api.selectFolder();
     if (res && res.ok) {
       el.folderInput.value = res.dir;
+      if (el.propsFolderInput) el.propsFolderInput.value = res.dir;
       setStatus(`Папка сохранения: ${res.dir}`);
       clearError();
     }
   } catch (e) {
     showError('Не удалось выбрать папку: ' + String(e));
   }
-});
+}
+
+el.folderBtn.addEventListener('click', chooseFolder);
+if (el.propsFolderBtn) el.propsFolderBtn.addEventListener('click', chooseFolder);
 
 el.openFolderBtn.addEventListener('click', () => {
   const t = el.folderInput.value.trim();
@@ -419,7 +432,6 @@ function propsRows(p) {
     ['Платформа', p.platform],
     ['Сборка', p.packaged ? 'упакованная' : 'разработка'],
     ['Каталог установки', p.installDir],
-    ['Папка загрузок', p.downloadDir],
     ['yt-dlp', p.ytDlp],
     ['ffmpeg', p.ffmpeg],
     ['Разработчик', p.credit],
@@ -432,6 +444,7 @@ async function openProps() {
     el.propsList.innerHTML = propsRows(p)
       .map(([k, v]) => `<div class="props-row"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`)
       .join('');
+    if (el.propsFolderInput) el.propsFolderInput.value = p.downloadDir || '';
   } catch (e) {
     showError('Не удалось получить свойства: ' + String(e));
     return;
