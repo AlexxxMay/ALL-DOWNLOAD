@@ -5,7 +5,7 @@ use crate::progress::{self, LineEvent};
 use crate::ytdlp;
 use serde::Serialize;
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
 use std::process::{Child, ExitStatus};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -147,15 +147,13 @@ impl Downloads {
                     let inner = Arc::clone(&self.inner);
                     let app2 = app.clone();
                     thread::spawn(move || {
-                        for line in BufReader::new(so).lines().map_while(Result::ok) {
-                            on_line(&app2, &inner, id, &line);
-                        }
+                        for_each_line(so, |line| on_line(&app2, &inner, id, &line));
                     });
                 }
                 if let Some(se) = stderr {
                     let inner = Arc::clone(&self.inner);
                     thread::spawn(move || {
-                        for line in BufReader::new(se).lines().map_while(Result::ok) {
+                        for_each_line(se, |line| {
                             let mut g = inner.lock().unwrap();
                             if let Some(job) = g.jobs.get_mut(&id) {
                                 job.stderr_tail.push(line);
@@ -163,7 +161,7 @@ impl Downloads {
                                     job.stderr_tail.remove(0);
                                 }
                             }
-                        }
+                        });
                     });
                 }
                 let inner = Arc::clone(&self.inner);
@@ -276,6 +274,53 @@ fn on_line(app: &AppHandle, inner: &Arc<Mutex<Inner>>, id: u64, line: &str) {
     drop(g);
     if let Some(s) = snap {
         emit_snap(app, &s);
+    }
+}
+
+/// Построчное чтение pipe, НИКОГДА не останавливающееся на невалидном UTF-8.
+///
+/// На Windows с русской локалью yt-dlp пишет stdout/stderr в pipe в cp1251:
+/// кириллическая строка даёт байты, невалидные как UTF-8. Старое
+/// `lines().map_while(Result::ok)` умирало на первой такой строке, читающий
+/// конец pipe закрывался — и следующая запись yt-dlp падала с
+/// `OSError: [Errno 22] Invalid argument` (exit-код 120). Читаем байты через
+/// read_until и декодируем lossy: pipe живёт до EOF.
+fn for_each_line<R: Read, F: FnMut(String)>(reader: R, mut on_line: F) {
+    let mut br = BufReader::new(reader);
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match br.read_until(b'\n', &mut buf) {
+            Ok(0) => break,
+            Ok(_) => {
+                let mut line = String::from_utf8_lossy(&buf).into_owned();
+                while line.ends_with('\n') || line.ends_with('\r') {
+                    line.pop();
+                }
+                on_line(line);
+            }
+            Err(_) => break,
+        }
+    }
+}
+
+#[cfg(test)]
+mod line_reader_tests {
+    use super::for_each_line;
+
+    #[test]
+    fn survives_cp1251_and_keeps_reading() {
+        // «Привет» в cp1251 (невалидный UTF-8) + валидная UTF-8 строка после.
+        let mut data: Vec<u8> = Vec::new();
+        data.extend_from_slice(&[0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2, b'\n']);
+        data.extend_from_slice("download: 50.0%\n".as_bytes());
+        data.extend_from_slice(&[0xC8, 0xE5, 0xF2, 0x20, 0x31, b'\n']); // «Нет1» cp1251
+
+        let mut lines = Vec::new();
+        for_each_line(&data[..], |l| lines.push(l));
+        assert_eq!(lines.len(), 3, "все строки должны дочитаться: {:?}", lines);
+        assert_eq!(lines[1], "download: 50.0%");
+        assert!(lines[0].contains('\u{fffd}') || lines[0].contains('\u{424}'), "lossy-декод: {:?}", lines[0]);
     }
 }
 

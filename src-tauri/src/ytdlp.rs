@@ -118,6 +118,10 @@ fn apply_env(cmd: &mut Command, resource_dir: Option<&Path>) {
     if let Ok(joined) = std::env::join_paths(parts) {
         cmd.env(key, joined);
     }
+    // На Windows Python в pipe пишет в кодировке локали (cp1251) — это ломало
+    // наших читателей и приводило к OSError [Errno 22] / exit120. Форсируем UTF-8.
+    cmd.env("PYTHONUTF8", "1");
+    cmd.env("PYTHONIOENCODING", "utf-8");
 }
 
 /// Дружелюбная ошибка по тексту yt-dlp (порта friendlyError).
