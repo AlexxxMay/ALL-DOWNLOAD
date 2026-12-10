@@ -654,3 +654,49 @@ main::-webkit-scrollbar-track {
   flex-direction: column;
   gap: 6px;
 }
+
+
+/* ------------------------------------- обход DPI в окне «Свойства» */
+
+.props-dpi {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  user-select: none;
+}
+
+.check-row input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: #e5322d;
+  cursor: pointer;
+}
+
+.dpi-status {
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #17191f;
+  border: 1px solid #262a33;
+  line-height: 1.4;
+}
+
+.dpi-status.on { color: #3ddc84; }
+.dpi-status.off { color: #9aa0a6; }
+.dpi-status.na { color: #e0a93d; }
+.dpi-status.err { color: #ff6b6b; }
+
+.dpi-hint {
+  font-size: 11px;
+  color: #8b919c;
+  line-height: 1.45;
+}

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod dpi;
 mod downloads;
 mod formats;
 mod progress;
@@ -44,6 +45,8 @@ fn main() {
             commands::list_downloads,
             commands::open_folder,
             commands::get_properties,
+            commands::get_dpi_status,
+            commands::set_dpi_bypass,
         ])
         .run(tauri::generate_context!())
         .expect("ошибка при запуске приложения");

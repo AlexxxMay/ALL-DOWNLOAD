@@ -68,14 +68,24 @@ cargo tauri build --bundles dmg           # macOS   → target/release/bundle/dm
 cargo tauri build --bundles appimage,deb  # Linux   → target/release/bundle/{appimage,deb}/
 ```
 
+### Обход DPI (YouTube из России)
+
+В окне **Свойства** есть переключатель **«Обход DPI для YouTube (zapret)»**:
+при включении запускается `winws` (WinDivert) с выбранной стратегией, и
+трафик YouTube/Google Video перехватывается на уровне пакетов. Windows
+запросит подтверждение администратора (UAC) — это технически необходимо.
+Две стратегии: **стандартная** (`fake,split2` + fake QUIC) и **усиленная**
+(`multisplit` + seqovl) — если первая не помогает, попробуйте вторую.
+Работает только в Windows; компоненты zapret скачиваются при сборке.
+
 ### Автоматический релиз (GitHub Actions)
 
 Файл `.github/workflows/release.yml` собирает установщики всех трёх ОС на
 гитхаб-раннерах и публикует их в GitHub Releases:
 
 ```bash
-git tag v0.0.2
-git push origin v0.0.2    # запускает сборку exe + dmg (x64/arm64) + AppImage/deb
+git tag v0.0.3
+git push origin v0.0.3    # запускает сборку exe + dmg (x64/arm64) + AppImage/deb
 ```
 
 Пуш тега `v*` запускает три параллельные сборки; после успешного завершения

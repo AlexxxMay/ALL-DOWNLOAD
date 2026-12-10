@@ -133,6 +133,19 @@
           <button id="propsFolderBtn" class="btn ghost small" type="button">Обзор…</button>
         </div>
       </div>
+      <div class="props-dpi">
+        <span class="field-name">Обход DPI для YouTube (zapret)</span>
+        <label class="check-row">
+          <input type="checkbox" id="dpiEnabled">
+          <span>Включить обход блокировок</span>
+        </label>
+        <select id="dpiStrategy">
+          <option value="standard">Стандартная (fake + split2)</option>
+          <option value="strong">Усиленная (multisplit + seqovl)</option>
+        </select>
+        <div id="dpiStatus" class="dpi-status off">Статус неизвестен</div>
+        <div class="dpi-hint">Перехват трафика YouTube выполняется через WinDivert — Windows запросит подтверждение администратора (UAC). Работает только в Windows. Если обход не помогает — попробуйте другую стратегию.</div>
+      </div>
       <div class="props-credit">Designed by Alex Abm</div>
     </div>
   </div>

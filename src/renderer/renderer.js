@@ -25,6 +25,8 @@ const api = {
   listDownloads: () => invoke('list_downloads'),
   openFolder: (target) => invoke('open_folder', { target }),
   getProperties: () => invoke('get_properties'),
+  getDpiStatus: () => invoke('get_dpi_status'),
+  setDpiBypass: (enabled, strategy) => invoke('set_dpi_bypass', { enabled, strategy }),
   onUpdate: (cb) => listen('download-update', (e) => cb(e.payload)),
 };
 
@@ -59,6 +61,9 @@ const el = {
   propsClose: document.getElementById('propsClose'),
   propsFolderInput: document.getElementById('propsFolderInput'),
   propsFolderBtn: document.getElementById('propsFolderBtn'),
+  dpiEnabled: document.getElementById('dpiEnabled'),
+  dpiStrategy: document.getElementById('dpiStrategy'),
+  dpiStatus: document.getElementById('dpiStatus'),
 };
 
 let current = null; // последний проанализированный ролик
@@ -397,6 +402,43 @@ async function chooseFolder() {
 el.folderBtn.addEventListener('click', chooseFolder);
 if (el.propsFolderBtn) el.propsFolderBtn.addEventListener('click', chooseFolder);
 
+// ─── Обход DPI (zapret) ───
+function showDpi(st) {
+  if (!el.dpiStatus) return;
+  el.dpiEnabled.checked = !!st.running;
+  if (st.strategy && [...el.dpiStrategy.options].some((o) => o.value === st.strategy)) {
+    el.dpiStrategy.value = st.strategy;
+  }
+  el.dpiEnabled.disabled = !st.supported;
+  el.dpiStrategy.disabled = !st.supported;
+  el.dpiStatus.textContent = st.message || '';
+  el.dpiStatus.className = 'dpi-status ' + (st.running ? 'on' : st.supported ? 'off' : 'na');
+}
+
+async function refreshDpi() {
+  try {
+    showDpi(await api.getDpiStatus());
+  } catch (e) {
+    el.dpiStatus.textContent = 'Не удалось получить статус: ' + String(e);
+    el.dpiStatus.className = 'dpi-status err';
+  }
+}
+
+async function applyDpi() {
+  el.dpiStatus.textContent = 'Применение… (ответьте на запрос Windows)';
+  el.dpiStatus.className = 'dpi-status off';
+  try {
+    showDpi(await api.setDpiBypass(el.dpiEnabled.checked, el.dpiStrategy.value));
+  } catch (e) {
+    el.dpiEnabled.checked = false;
+    el.dpiStatus.textContent = 'Ошибка: ' + String(e);
+    el.dpiStatus.className = 'dpi-status err';
+  }
+}
+
+if (el.dpiEnabled) el.dpiEnabled.addEventListener('change', applyDpi);
+if (el.dpiStrategy) el.dpiStrategy.addEventListener('change', applyDpi);
+
 el.openFolderBtn.addEventListener('click', () => {
   const t = el.folderInput.value.trim();
   if (!t) {
@@ -445,6 +487,7 @@ async function openProps() {
       .map(([k, v]) => `<div class="props-row"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`)
       .join('');
     if (el.propsFolderInput) el.propsFolderInput.value = p.downloadDir || '';
+    refreshDpi();
   } catch (e) {
     showError('Не удалось получить свойства: ' + String(e));
     return;

@@ -7,6 +7,13 @@ use std::path::{Path, PathBuf};
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub download_dir: String,
+    /// Стратегия обхода DPI (zapret): "standard" | "strong".
+    #[serde(default = "default_dpi_strategy")]
+    pub dpi_strategy: String,
+}
+
+fn default_dpi_strategy() -> String {
+    "standard".to_string()
 }
 
 pub struct SettingsStore {
@@ -28,6 +35,7 @@ impl SettingsStore {
         let file = cfg_dir.join("settings.json");
         let mut settings = Settings {
             download_dir: default_download_dir(),
+            dpi_strategy: default_dpi_strategy(),
         };
         if let Ok(raw) = fs::read_to_string(&file) {
             if let Ok(parsed) = serde_json::from_str::<Settings>(&raw) {

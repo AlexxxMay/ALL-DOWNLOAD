@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Скачивает внешние бинарные компоненты (yt-dlp, ffmpeg)
+ * Скачивает внешние бинарные компоненты (yt-dlp, ffmpeg; на Windows — zapret)
  * в каталог src-tauri/resources/bin для выбранной целевой платформы.
  *
  * Использование:
@@ -264,6 +264,47 @@ async function fetchNpmBinary(pkgName, binRe, outName, label, target) {
   }
 }
 
+/**
+ * zapret (winws + WinDivert + fake-файлы) — обход DPI для YouTube.
+ * Только Windows: из релиза github.com/bol-van/zapret берётся zip,
+ * из него — ровно5 нужных файлов (остальное не тащим).
+ */
+async function fetchZapret() {
+  log('zapret (winws): получение информации о релизе…');
+  const rel = await getJson('https://api.github.com/repos/bol-van/zapret/releases/latest');
+  const asset = (rel.assets || []).find((a) => /^zapret-v[\d.]+\.zip$/.test(a.name));
+  if (!asset) throw new Error('в релизе zapret не найден zip-архив');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'alldl-zapret-'));
+  try {
+    log(`zapret ${rel.tag_name}: скачивание ${asset.name}…`);
+    const zip = path.join(tmp, asset.name);
+    await downloadFile(asset.browser_download_url, zip);
+    try {
+      execFileSync('tar', ['-xf', zip, '-C', tmp], { stdio: 'pipe' });
+    } catch (tarErr) {
+      // GNU tar не умеет zip — пробуем unzip (Linux dev-окружение).
+      execFileSync('unzip', ['-q', zip, '-d', tmp], { stdio: 'pipe' });
+    }
+
+    const picks = [
+      [/^winws\.exe$/i, 'winws.exe'],
+      [/^WinDivert\.dll$/i, 'WinDivert.dll'],
+      [/^WinDivert64\.sys$/i, 'WinDivert64.sys'],
+      [/^tls_clienthello_www_google_com\.bin$/i, 'tls_clienthello_www_google_com.bin'],
+      [/^quic_initial_www_google_com\.bin$/i, 'quic_initial_www_google_com.bin'],
+    ];
+    for (const [re, out] of picks) {
+      const found = findFile(tmp, re, 6);
+      if (!found) throw new Error(`в архиве zapret не найден ${out}`);
+      fs.copyFileSync(found, path.join(OUT_DIR, out));
+      log(`zapret: ${out}`);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 (async () => {
   const { target, arch } = parseArgs();
   fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -277,6 +318,14 @@ async function fetchNpmBinary(pkgName, binRe, outName, label, target) {
     await fetchYtDlp(target, arch);
   } catch (e) {
     errors.push(`yt-dlp: ${e.message}`);
+  }
+
+  if (target === 'win32') {
+    try {
+      await fetchZapret();
+    } catch (e) {
+      errors.push(`zapret: ${e.message}`);
+    }
   }
 
   try {

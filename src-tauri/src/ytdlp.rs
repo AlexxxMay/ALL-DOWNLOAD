@@ -41,7 +41,7 @@ fn bundled_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("resources").join("bin")
 }
 
-fn find_binary(bundled_names: &[&str], path_name: &str, resource_dir: Option<&Path>) -> Option<PathBuf> {
+pub(crate) fn find_binary(bundled_names: &[&str], path_name: &str, resource_dir: Option<&Path>) -> Option<PathBuf> {
     //1) ресурсы приложения ($RESOURCE/bin, запасной — плоско в $RESOURCE)
     if let Some(rd) = resource_dir {
         for name in bundled_names {

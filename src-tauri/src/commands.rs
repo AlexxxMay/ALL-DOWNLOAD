@@ -1,6 +1,8 @@
 //! IPC-команды Tauri: браузер ссылок, папка, настройки, анализ,
-//! запуск/отмена загрузок, открытие папок, свойства приложения.
+//! запуск/отмена загрузок, открытие папок, свойства приложения,
+//! обход DPI (zapret) для YouTube.
 
+use crate::dpi;
 use crate::downloads::{JobSnap, StartParams};
 use crate::formats::{self, Opt};
 use crate::validate;
@@ -393,4 +395,37 @@ pub fn get_properties(app: AppHandle, state: State<'_, AppState>) -> PropsOut {
         ffmpeg: ytdlp::binary_version(bins.ffmpeg.as_deref()),
         credit: "Designed by Alex Abm".into(),
     }
+}
+
+// ─────────────────────────── обход DPI ───────────────────────────
+
+#[tauri::command]
+pub fn get_dpi_status(app: AppHandle, state: State<'_, AppState>) -> dpi::DpiStatus {
+    let strategy = state
+        .settings
+        .lock()
+        .unwrap()
+        .settings
+        .dpi_strategy
+        .clone();
+    dpi::status(app.path().resource_dir().ok().as_deref(), strategy)
+}
+
+#[tauri::command]
+pub fn set_dpi_bypass(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+    strategy: String,
+) -> Result<dpi::DpiStatus, String> {
+    let resource_dir = app.path().resource_dir().ok();
+    let res = dpi::set(resource_dir.as_deref(), enabled, strategy.clone());
+    // Настройки сохраняем только при успешном применении: если UAC отклонён,
+    // состояние системы и настройки не должны разъезжаться.
+    if res.is_ok() {
+        let mut st = state.settings.lock().unwrap();
+        st.settings.dpi_strategy = strategy;
+        st.save();
+    }
+    res
 }
