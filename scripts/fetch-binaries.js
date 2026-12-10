@@ -265,6 +265,37 @@ async function fetchNpmBinary(pkgName, binRe, outName, label, target) {
 }
 
 /**
+ * Распаковка zip с откатами: на Windows в `shell: bash` первым в PATH стоит
+ * GNU tar (из Git Bash), он НЕ читает zip, а unzip на раннере отсутствует —
+ * поэтому основной способ там PowerShell Expand-Archive.
+ */
+function extractArchive(zip, dest) {
+  const attempts = [
+    [
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `Expand-Archive -LiteralPath '${zip}' -DestinationPath '${dest}' -Force`,
+      ],
+    ],
+    ['tar', ['-xf', zip, '-C', dest]],
+    ['unzip', ['-q', zip, '-d', dest]],
+  ];
+  const errs = [];
+  for (const [cmd, args] of attempts) {
+    try {
+      execFileSync(cmd, args, { stdio: 'pipe' });
+      return;
+    } catch (e) {
+      errs.push(`${cmd}: ${e.message}`);
+    }
+  }
+  throw new Error(`не удалось распаковать ${path.basename(zip)} — ${errs.join(' | ')}`);
+}
+
+/**
  * zapret (winws + WinDivert + fake-файлы) — обход DPI для YouTube.
  * Только Windows: из релиза github.com/bol-van/zapret берётся zip,
  * из него — ровно5 нужных файлов (остальное не тащим).
@@ -280,12 +311,7 @@ async function fetchZapret() {
     log(`zapret ${rel.tag_name}: скачивание ${asset.name}…`);
     const zip = path.join(tmp, asset.name);
     await downloadFile(asset.browser_download_url, zip);
-    try {
-      execFileSync('tar', ['-xf', zip, '-C', tmp], { stdio: 'pipe' });
-    } catch (tarErr) {
-      // GNU tar не умеет zip — пробуем unzip (Linux dev-окружение).
-      execFileSync('unzip', ['-q', zip, '-d', tmp], { stdio: 'pipe' });
-    }
+    extractArchive(zip, tmp);
 
     const picks = [
       [/^winws\.exe$/i, 'winws.exe'],
