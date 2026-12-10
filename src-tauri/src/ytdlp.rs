@@ -223,7 +223,7 @@ fn resolve_single_video(json: Value) -> Result<Value, String> {
     Ok(info)
 }
 
-/// Запуск yt-dlp -J с таймаутом90с → разбор JSON.
+/// Запуск yt-dlp -J с общим дедлайном240с → разбор JSON.
 pub fn analyze(url: &str, resource_dir: Option<&Path>) -> Result<Value, String> {
     let bins = resolve(resource_dir);
     let yt = bins.yt_dlp.as_ref().ok_or(YT_DLP_MISSING)?;
@@ -274,7 +274,11 @@ pub fn analyze(url: &str, resource_dir: Option<&Path>) -> Result<Value, String> 
         })
     };
 
-    let deadline = Instant::now() + Duration::from_secs(90);
+    // YouTube из России часто отвечает очень медленно (троттлинг) — прежних
+    //90с не хватало: пользователь получал «Превышено время ожидания…».
+    //240с + --socket-timeout20 (в args) дают медленному хостингу шанс,
+    // а зависшему соединению — упасть с ошибкой сети, а не крутиться вечно.
+    let deadline = Instant::now() + Duration::from_secs(240);
     let status = loop {
         match child.try_wait() {
             Ok(Some(st)) => break st,
@@ -282,7 +286,13 @@ pub fn analyze(url: &str, resource_dir: Option<&Path>) -> Result<Value, String> 
                 if Instant::now() >= deadline {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err("Превышено время ожидания ответа от видеохостинга.".into());
+                    return Err(
+                        "Превышено время ожидания ответа от видеохостинга. \
+                         Проверьте подключение к интернету: если видеохостинг \
+                         работает очень медленно или заблокирован, повторите \
+                         попытку позже."
+                            .into(),
+                    );
                 }
                 thread::sleep(Duration::from_millis(100));
             }
@@ -312,6 +322,8 @@ pub fn build_download_args(
     let mut args = vec![
         "--newline".to_string(),
         "--no-warnings".to_string(),
+        "--socket-timeout".to_string(),
+        "20".to_string(),
         "--trim-filenames".to_string(),
         "150".to_string(),
         "-o".to_string(),

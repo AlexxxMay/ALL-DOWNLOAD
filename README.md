@@ -74,8 +74,8 @@ cargo tauri build --bundles appimage,deb  # Linux   → target/release/bundle/{a
 гитхаб-раннерах и публикует их в GitHub Releases:
 
 ```bash
-git tag v0.0.1
-git push origin v0.0.1    # запускает сборку exe + dmg (x64/arm64) + AppImage/deb
+git tag v0.0.2
+git push origin v0.0.2    # запускает сборку exe + dmg (x64/arm64) + AppImage/deb
 ```
 
 Пуш тега `v*` запускает три параллельные сборки; после успешного завершения

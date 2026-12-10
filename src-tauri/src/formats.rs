@@ -386,38 +386,6 @@ fn sort_video_candidates(cands: Vec<&Value>) -> Vec<&Value> {
     cands
 }
 
-fn pick_combined<'a>(
-    info: &'a Value,
-    target: Option<(u64, u64)>,
-) -> Option<&'a Value> {
-    let mut pool: Vec<&Value> = video_pool(info)
-        .into_iter()
-        .filter(|f| is_combined(f))
-        .collect();
-    if let Some((th, _tf)) = target {
-        pool.retain(|f| {
-            match height_of(f) {
-                Some(h) => h <= th,
-                None => false,
-            }
-        });
-    }
-    if pool.is_empty() {
-        return None;
-    }
-    pool.sort_by(|a, b| {
-        height_of(b).unwrap_or(0)
-            .cmp(&height_of(a).unwrap_or(0))
-            .then(fps_of(b).cmp(&fps_of(a)))
-            .then(
-                tbr_of(b)
-                    .partial_cmp(&tbr_of(a))
-                    .unwrap_or(Ordering::Equal),
-            )
-    });
-    pool.first().copied()
-}
-
 fn pick_smallest_combined<'a>(info: &'a Value) -> Option<&'a Value> {
     let mut pool: Vec<&Value> = video_pool(info)
         .into_iter()

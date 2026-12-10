@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Скачивает внешние бинарные компоненты (yt-dlp, ffmpeg, ffprobe)
+ * Скачивает внешние бинарные компоненты (yt-dlp, ffmpeg)
  * в каталог src-tauri/resources/bin для выбранной целевой платформы.
  *
  * Использование:
@@ -11,7 +11,8 @@
  *   node scripts/fetch-binaries.js --target=darwin --arch=arm64
  *
  * yt-dlp берётся из официальных релизов github.com/yt-dlp/yt-dlp,
- * ffmpeg/ffprobe — из npm-пакетов @ffmpeg-installer / @ffprobe-installer.
+ * ffmpeg — из npm-пакета @ffmpeg-installer (ffprobe не нужен приложению
+ * и сознательно не скачивается — экономия ~80 МБ в установщике).
  */
 
 const fs = require('fs');
@@ -288,18 +289,6 @@ async function fetchNpmBinary(pkgName, binRe, outName, label, target) {
     );
   } catch (e) {
     errors.push(`ffmpeg: ${e.message}`);
-  }
-
-  try {
-    await fetchNpmBinary(
-      `@ffprobe-installer/${plat}`,
-      isWin ? /^ffprobe\.exe$/i : /^ffprobe$/,
-      isWin ? 'ffprobe.exe' : 'ffprobe',
-      'ffprobe',
-      target
-    );
-  } catch (e) {
-    console.log(`• ffprobe получить не удалось (${e.message}) — это необязательно.`);
   }
 
   if (errors.length) {
