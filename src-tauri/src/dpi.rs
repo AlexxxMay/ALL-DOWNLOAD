@@ -277,6 +277,13 @@ pub fn set(
         if !tls.is_file() || !quic.is_file() {
             return Err("Не найдены файлы подделки zapret (fake TLS/QUIC).".into());
         }
+        if !bin_dir.join("vcruntime140.dll").is_file() {
+            return Err(
+                "Не найдены библиотеки Visual C++ (vcruntime140.dll) рядом с winws.exe. \
+                 Пересоберите приложение — при сборке они копируются автоматически."
+                    .into(),
+            );
+        }
         let list_dir = std::env::temp_dir().join("all-download-dpi");
         let hostlist = write_hostlist(&list_dir)?;
         let args = build_args(&strategy, &hostlist, &bin_dir)?;

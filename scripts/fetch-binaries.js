@@ -300,6 +300,21 @@ async function fetchZapret() {
       fs.copyFileSync(found, path.join(OUT_DIR, out));
       log(`zapret: ${out}`);
     }
+
+    // winws.exe собран на MSVC и без библиотек Visual C++ Redistributable
+    // не стартует («не обнаружила vcruntime140.dll»). Копируем их рядом
+    // (app-local deployment): поиск DLL начинается с каталога winws.exe.
+    const sys32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+    const vcr = fs
+      .readdirSync(sys32)
+      .filter((n) => /^(vcruntime140|msvcp140|concrt140)/i.test(n) && /\.dll$/i.test(n));
+    if (!vcr.includes('vcruntime140.dll')) {
+      throw new Error(`в ${sys32} не найдена vcruntime140.dll (нужен Windows для сборки)`);
+    }
+    for (const dll of vcr) {
+      fs.copyFileSync(path.join(sys32, dll), path.join(OUT_DIR, dll));
+      log(`zapret: ${dll} (Visual C++)`);
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
