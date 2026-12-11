@@ -334,7 +334,7 @@ function collectWinwsDeps() {
       'wevtapi apphelp msvcp_win ntshrui oleacc slc srvcli tapi32 uxtheme wkscli wldp xmlite ' +
       'avicap32 msvfw32 msacm32 usp10 msimg32 odbc32 odbccp32 winscard hid fltlib fwpuclnt ' +
       'httpapi ksuser mfplat mfreadwrite mmdevapi msasn1 nsi rasapi32 windows.storage onecore ' +
-      'dcomp win32k gdi32full cryptui shfolder bluetoothapis bthprops connect dxva2 evr')
+      'dcomp win32k gdi32full cryptui shfolder bluetoothapis bthprops connect dxva2 evr wlanapi')
       .split(/\s+/)
       .filter(Boolean)
   );
@@ -451,6 +451,24 @@ async function fetchZapret() {
       if (!found) throw new Error(`в архиве zapret не найден ${out}`);
       fs.copyFileSync(found, path.join(OUT_DIR, out));
       log(`zapret: ${out}`);
+    }
+    // Все DLL из архива рядом с winws: его рантайм — cygwin1.dll (таблица
+    // импортов: cygwin1, ADVAPI32, KERNEL32, ole32, OLEAUT32, Wlanapi, windivert).
+    const dlls = [];
+    (function walk(dir) {
+      for (const n of fs.readdirSync(dir)) {
+        const p = path.join(dir, n);
+        if (fs.statSync(p).isDirectory()) walk(p);
+        else if (/\.dll$/i.test(n)) dlls.push(p);
+      }
+    })(tmp);
+    log('zapret: dll в архиве — ' + dlls.map((d) => path.basename(d)).join(', '));
+    for (const dll of dlls) {
+      const dest = path.join(OUT_DIR, path.basename(dll));
+      if (!fs.existsSync(dest)) {
+        fs.copyFileSync(dll, dest);
+        log(`zapret: ${path.basename(dll)} (из архива)`);
+      }
     }
 
     // Реальные зависимости winws.exe (таблица импортов) — кладём рядом с ним.
