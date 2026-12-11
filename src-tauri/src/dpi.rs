@@ -277,7 +277,19 @@ pub fn set(
         if !tls.is_file() || !quic.is_file() {
             return Err("Не найдены файлы подделки zapret (fake TLS/QUIC).".into());
         }
-        if !bin_dir.join("vcruntime140.dll").is_file() {
+        // Манифест зависимостей winws (составляется при сборке из таблицы
+        // импортов): каждая DLL должна лежать рядом с winws.exe.
+        let manifest = bin_dir.join("winws-deps.txt");
+        if manifest.is_file() {
+            let body = fs::read_to_string(&manifest).unwrap_or_default();
+            for name in body.lines().map(str::trim).filter(|n| !n.is_empty()) {
+                if !bin_dir.join(name).is_file() {
+                    return Err(format!(
+                        "Не найдена {name} рядом с winws.exe — пересоберите приложение."
+                    ));
+                }
+            }
+        } else if !bin_dir.join("vcruntime140.dll").is_file() {
             return Err(
                 "Не найдены библиотеки Visual C++ (vcruntime140.dll) рядом с winws.exe. \
                  Пересоберите приложение — при сборке они копируются автоматически."

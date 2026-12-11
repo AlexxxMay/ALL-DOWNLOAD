@@ -264,6 +264,132 @@ async function fetchNpmBinary(pkgName, binRe, outName, label, target) {
   }
 }
 
+function pyRun(args) {
+  const tries = [['python', args], ['py', ['-3', ...args]]];
+  let lastErr;
+  for (const [cmd, a] of tries) {
+    try {
+      return execFileSync(cmd, a, { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr;
+}
+
+/** Таблица импортов PE-файла через python+pefile (самопроверенная установка). */
+function peImports(exe) {
+  const code = [
+    'import pefile, sys',
+    'pe = pefile.PE(sys.argv[1], fast_load=True)',
+    'pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_IMPORT"]])',
+    'for e in getattr(pe, "DIRECTORY_ENTRY_IMPORT", []):',
+    '    print(e.dll.decode("ascii", "replace"))',
+  ].join('\n');
+  const run = () =>
+    pyRun(['-c', code, exe])
+      .split(/\r?\n/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+  try {
+    return run();
+  } catch (e) {
+    pyRun(['-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', 'pefile']);
+    return run();
+  }
+}
+
+/**
+ * Разбираем реальные зависимости winws.exe и кладём каждую несистемную DLL
+ * рядом с ним (поиск начинается с каталога exe): рантайм Visual C++ — из
+ * System32, MinGW-рутаймы — из Git for Windows, WinDivert и пр. уже в архиве.
+ * Непонятная DLL = ошибка сборки с её именем (не молчим). Пишется манифест
+ * winws-deps.txt — приложение проверяет его перед запуском.
+ */
+function collectWinwsDeps() {
+  const exe = path.join(OUT_DIR, 'winws.exe');
+  const imports = peImports(exe);
+  if (!imports.length) {
+    throw new Error('не удалось разобрать таблицу импортов winws.exe');
+  }
+  log('winws: таблица импортов — ' + imports.join(', '));
+
+  const sys32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+  const gitBin = path.join(
+    process.env.ProgramFiles || 'C:\\Program Files',
+    'Git',
+    'usr',
+    'bin'
+  );
+  const VC_RE = /^(vcruntime\d+|msvcp\d+|concrt\d+|msvcr\d+)/i;
+  const MINGW_RE = /^(libstdc\+\+-6|libwinpthread-1|libgcc_s_dw2-1|libgcc_s_seh-1)/i;
+  const APISET_RE = /^(api-ms-|ext-ms-)/i;
+  const SYSTEM = new Set(
+    ('ntdll kernel32 kernelbase user32 gdi32 gdi32full advapi32 shell32 shlwapi shcore ' +
+      'ole32 oleaut32 comdlg32 comctl32 ws2_32 winmm version iphlpapi psapi dbghelp imagehlp ' +
+      'bcrypt crypt32 cryptbase secur32 netapi32 userenv dwmapi dwrite d2d1 d3d11 d3d9 dxgi ' +
+      'opengl32 glu32 imm32 rpcrt4 msvcrt ucrtbase combase sechost clbcatq propsys powrprof ' +
+      'setupapi cfgmgr32 devobj wintrust winspool winhttp wininet urlmon normaliz dnsapi ' +
+      'dhcpcsvc wtsapi32 ntmarta profapi mscoree mpr samlib sspiapi win32u gdiplus mswsock ' +
+      'wevtapi apphelp msvcp_win ntshrui oleacc slc srvcli tapi32 uxtheme wkscli wldp xmlite ' +
+      'avicap32 msvfw32 msacm32 usp10 msimg32 odbc32 odbccp32 winscard hid fltlib fwpuclnt ' +
+      'httpapi ksuser mfplat mfreadwrite mmdevapi msasn1 nsi rasapi32 windows.storage onecore ' +
+      'dcomp win32k gdi32full cryptui shfolder bluetoothapis bthprops connect dxva2 evr')
+      .split(/\s+/)
+      .filter(Boolean)
+  );
+
+  const queue = [...imports];
+  const seen = new Set();
+  const shipped = [];
+  while (queue.length) {
+    const raw = queue.shift();
+    const key = raw.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const dest = path.join(OUT_DIR, raw);
+    if (fs.existsSync(dest)) {
+      shipped.push(raw);
+      queue.push(...peImports(dest));
+      continue;
+    }
+    if (APISET_RE.test(key)) continue;
+    if (VC_RE.test(key)) {
+      const src = path.join(sys32, raw);
+      if (!fs.existsSync(src)) throw new Error(`нет ${raw} в System32`);
+      fs.copyFileSync(src, dest);
+      shipped.push(raw);
+      log(`zapret: ${raw} (Visual C++)`);
+      queue.push(...peImports(dest));
+      continue;
+    }
+    if (MINGW_RE.test(key)) {
+      const src = path.join(gitBin, raw);
+      if (!fs.existsSync(src)) throw new Error(`нет ${raw} в ${gitBin}`);
+      fs.copyFileSync(src, dest);
+      shipped.push(raw);
+      log(`zapret: ${raw} (MinGW)`);
+      queue.push(...peImports(dest));
+      continue;
+    }
+    if (SYSTEM.has(key)) continue;
+    const src = path.join(sys32, raw);
+    if (fs.existsSync(src)) {
+      fs.copyFileSync(src, dest);
+      shipped.push(raw);
+      log(`zapret: ${raw} (System32)`);
+      queue.push(...peImports(dest));
+      continue;
+    }
+    throw new Error(
+      `winws.exe требует неизвестную DLL: ${raw} — не удалось подобрать источник`
+    );
+  }
+  const list = [...new Set(shipped)].sort();
+  fs.writeFileSync(path.join(OUT_DIR, 'winws-deps.txt'), list.join('\n') + '\n', 'utf8');
+  log(`zapret: манифест winws-deps.txt (${list.length} файлов)`);
+}
+
 /**
  * Распаковка zip с откатами: на Windows в `shell: bash` первым в PATH стоит
  * GNU tar (из Git Bash), он НЕ читает zip, а unzip на раннере отсутствует —
@@ -327,20 +453,8 @@ async function fetchZapret() {
       log(`zapret: ${out}`);
     }
 
-    // winws.exe собран на MSVC и без библиотек Visual C++ Redistributable
-    // не стартует («не обнаружила vcruntime140.dll»). Копируем их рядом
-    // (app-local deployment): поиск DLL начинается с каталога winws.exe.
-    const sys32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
-    const vcr = fs
-      .readdirSync(sys32)
-      .filter((n) => /^(vcruntime140|msvcp140|concrt140)/i.test(n) && /\.dll$/i.test(n));
-    if (!vcr.includes('vcruntime140.dll')) {
-      throw new Error(`в ${sys32} не найдена vcruntime140.dll (нужен Windows для сборки)`);
-    }
-    for (const dll of vcr) {
-      fs.copyFileSync(path.join(sys32, dll), path.join(OUT_DIR, dll));
-      log(`zapret: ${dll} (Visual C++)`);
-    }
+    // Реальные зависимости winws.exe (таблица импортов) — кладём рядом с ним.
+    collectWinwsDeps();
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

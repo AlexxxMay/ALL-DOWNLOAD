@@ -9,11 +9,26 @@ use crate::validate;
 use crate::ytdlp;
 use crate::AppState;
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
+
+/// Кэш версий внешних бинарей (один на процесс — и для «Свойств», и для прогрева).
+static VERSIONS: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
+
+fn versions(resource_dir: Option<&Path>) -> (String, String) {
+    let bins = ytdlp::resolve(resource_dir);
+    VERSIONS
+        .get_or_init(|| {
+            (
+                ytdlp::binary_version(bins.yt_dlp.as_deref()),
+                ytdlp::binary_version(bins.ffmpeg.as_deref()),
+            )
+        })
+        .clone()
+}
 
 // ─────────────────────────── настройки ───────────────────────────
 
@@ -37,7 +52,7 @@ pub struct SelectFolderOut {
     pub dir: Option<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn select_folder(app: AppHandle, state: State<'_, AppState>) -> SelectFolderOut {
     let current = state.settings.lock().unwrap().settings.download_dir.clone();
     let picked = app
@@ -93,7 +108,7 @@ fn normalize_clipboard(raw: String) -> String {
 }
 
 /// Вставка из системного буфера (свой IPC — работает из UI-процесса).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_clipboard() -> Result<ClipboardOut, String> {
     let text = if cfg!(windows) {
         run_capture(
@@ -373,10 +388,12 @@ pub struct PropsOut {
     pub credit: String,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_properties(app: AppHandle, state: State<'_, AppState>) -> PropsOut {
     let resource_dir = app.path().resource_dir().ok();
-    let bins = ytdlp::resolve(resource_dir.as_deref());
+    // Версии считаются запуском процессов (долго, антивирус может задерживать) —
+    // кэшируем: первый вызов фоновый, остальные мгновенные.
+    let (ytv, ffv) = versions(resource_dir.as_deref());
     let install_dir = resource_dir
         .as_ref()
         .map(|p| p.to_string_lossy().into_owned())
@@ -391,15 +408,15 @@ pub fn get_properties(app: AppHandle, state: State<'_, AppState>) -> PropsOut {
         packaged: cfg!(not(debug_assertions)),
         install_dir,
         download_dir: state.settings.lock().unwrap().settings.download_dir.clone(),
-        yt_dlp: ytdlp::binary_version(bins.yt_dlp.as_deref()),
-        ffmpeg: ytdlp::binary_version(bins.ffmpeg.as_deref()),
+        yt_dlp: ytv.clone(),
+        ffmpeg: ffv.clone(),
         credit: "Designed by Alex Abm".into(),
     }
 }
 
 // ─────────────────────────── обход DPI ───────────────────────────
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_dpi_status(app: AppHandle, state: State<'_, AppState>) -> dpi::DpiStatus {
     let strategy = state
         .settings
@@ -411,7 +428,7 @@ pub fn get_dpi_status(app: AppHandle, state: State<'_, AppState>) -> dpi::DpiSta
     dpi::status(app.path().resource_dir().ok().as_deref(), strategy)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_dpi_bypass(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -428,4 +445,12 @@ pub fn set_dpi_bypass(
         st.save();
     }
     res
+}
+
+/// Прогрев кэша версий в фоне — чтобы окно «Свойства» открывалось мгновенно.
+pub fn warm_versions(app: AppHandle) {
+    std::thread::spawn(move || {
+        let resource_dir = app.path().resource_dir().ok();
+        let _ = versions(resource_dir.as_deref());
+    });
 }

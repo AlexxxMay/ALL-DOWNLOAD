@@ -33,6 +33,7 @@ fn main() {
                 downloads: downloads::Downloads::default(),
                 info_cache: Mutex::new(HashMap::new()),
             });
+            commands::warm_versions(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
