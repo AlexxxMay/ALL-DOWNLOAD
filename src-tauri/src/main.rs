@@ -38,6 +38,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
+            commands::set_embed_thumbnail,
             commands::select_folder,
             commands::get_clipboard,
             commands::analyze,

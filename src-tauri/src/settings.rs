@@ -10,6 +10,9 @@ pub struct Settings {
     /// Стратегия обхода DPI (zapret): "standard" | "strong".
     #[serde(default = "default_dpi_strategy")]
     pub dpi_strategy: String,
+    /// Вшивать обложку (постер) внутрь файла — миниатюра в проводнике.
+    #[serde(default)]
+    pub embed_thumbnail: bool,
 }
 
 fn default_dpi_strategy() -> String {
@@ -36,6 +39,7 @@ impl SettingsStore {
         let mut settings = Settings {
             download_dir: default_download_dir(),
             dpi_strategy: default_dpi_strategy(),
+            embed_thumbnail: false,
         };
         if let Ok(raw) = fs::read_to_string(&file) {
             if let Ok(parsed) = serde_json::from_str::<Settings>(&raw) {
@@ -60,6 +64,11 @@ impl SettingsStore {
     pub fn set_download_dir(&mut self, dir: String) {
         let _ = fs::create_dir_all(&dir);
         self.settings.download_dir = dir;
+        self.save();
+    }
+
+    pub fn set_embed_thumbnail(&mut self, v: bool) {
+        self.settings.embed_thumbnail = v;
         self.save();
     }
 }

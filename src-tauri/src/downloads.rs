@@ -63,6 +63,7 @@ pub struct StartParams {
     pub extract: Option<String>,
     pub quality_label: String,
     pub audio_track_label: String,
+    pub embed_thumbnail: bool,
     pub warning: Option<String>,
     pub resource_dir: Option<PathBuf>,
 }
@@ -123,6 +124,7 @@ impl Downloads {
                     &p.format_spec,
                     p.merge_ext.as_deref(),
                     p.extract.as_deref(),
+                    p.embed_thumbnail,
                 );
                 ytdlp::spawn_download(
                     yt,

@@ -317,6 +317,7 @@ pub fn build_download_args(
     format_spec: &str,
     merge_ext: Option<&str>,
     extract: Option<&str>,
+    embed_thumbnail: bool,
 ) -> Vec<String> {
     let template = Path::new(dir).join("%(title)s [%(id)s].%(ext)s");
     let mut args = vec![
@@ -340,8 +341,37 @@ pub fn build_download_args(
         args.push("--audio-format".into());
         args.push(x.to_string());
     }
+    if embed_thumbnail {
+        // Обложка (постер) вшивается внутрь файла — миниатюра в проводнике.
+        // mp4/mkv — через ffmpeg (бандлим), mp3/m4a — mutagen из yt-dlp.exe.
+        args.push("--embed-thumbnail".into());
+    }
     args.push(url.to_string());
     args
+}
+
+#[cfg(test)]
+mod build_args_tests {
+    use super::build_download_args;
+
+    #[test]
+    fn embed_thumbnail_flag_optional() {
+        let a = build_download_args("u", "d", "f", None, None, false);
+        assert!(!a.iter().any(|x| x == "--embed-thumbnail"), "выключен → нет флага");
+        let b = build_download_args("u", "d", "f", None, None, true);
+        assert!(b.iter().any(|x| x == "--embed-thumbnail"), "включён → флаг есть");
+        // флаг идёт перед URL (иначе yt-dlp примет его как аргумент URL)
+        assert_eq!(b.last().unwrap(), "u");
+        let pos = b.iter().position(|x| x == "--embed-thumbnail").unwrap();
+        assert!(pos < b.len() - 1);
+    }
+
+    #[test]
+    fn extract_mode_keeps_thumbnail_flag() {
+        let a = build_download_args("u", "d", "f", None, Some("mp3"), true);
+        assert!(a.iter().any(|x| x == "--extract-audio"));
+        assert!(a.iter().any(|x| x == "--embed-thumbnail"));
+    }
 }
 
 pub fn spawn_download(

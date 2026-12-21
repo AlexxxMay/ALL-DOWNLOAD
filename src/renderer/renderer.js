@@ -27,6 +27,7 @@ const api = {
   getProperties: () => invoke('get_properties'),
   getDpiStatus: () => invoke('get_dpi_status'),
   setDpiBypass: (enabled, strategy) => invoke('set_dpi_bypass', { enabled, strategy }),
+  setEmbedThumbnail: (enabled) => invoke('set_embed_thumbnail', { enabled }),
   onUpdate: (cb) => listen('download-update', (e) => cb(e.payload)),
 };
 
@@ -61,6 +62,7 @@ const el = {
   propsClose: document.getElementById('propsClose'),
   propsFolderInput: document.getElementById('propsFolderInput'),
   propsFolderBtn: document.getElementById('propsFolderBtn'),
+  embedThumb: document.getElementById('embedThumb'),
   dpiEnabled: document.getElementById('dpiEnabled'),
   dpiStrategy: document.getElementById('dpiStrategy'),
   dpiStatus: document.getElementById('dpiStatus'),
@@ -439,6 +441,17 @@ async function applyDpi() {
 if (el.dpiEnabled) el.dpiEnabled.addEventListener('change', applyDpi);
 if (el.dpiStrategy) el.dpiStrategy.addEventListener('change', applyDpi);
 
+if (el.embedThumb) {
+  el.embedThumb.addEventListener('change', async () => {
+    try {
+      await api.setEmbedThumbnail(el.embedThumb.checked);
+    } catch (e) {
+      el.embedThumb.checked = !el.embedThumb.checked;
+      showError('Не удалось сохранить настройку: ' + String(e));
+    }
+  });
+}
+
 el.openFolderBtn.addEventListener('click', () => {
   const t = el.folderInput.value.trim();
   if (!t) {
@@ -487,6 +500,8 @@ async function openProps() {
       .map(([k, v]) => `<div class="props-row"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`)
       .join('');
     if (el.propsFolderInput) el.propsFolderInput.value = p.downloadDir || '';
+    const st = await api.getSettings();
+    if (el.embedThumb) el.embedThumb.checked = !!st.embedThumbnail;
     refreshDpi();
   } catch (e) {
     showError('Не удалось получить свойства: ' + String(e));

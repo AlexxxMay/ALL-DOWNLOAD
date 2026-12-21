@@ -36,13 +36,22 @@ fn versions(resource_dir: Option<&Path>) -> (String, String) {
 #[serde(rename_all = "camelCase")]
 pub struct SettingsOut {
     pub download_dir: String,
+    pub embed_thumbnail: bool,
 }
 
 #[tauri::command]
 pub fn get_settings(state: State<'_, AppState>) -> SettingsOut {
+    let st = state.settings.lock().unwrap();
     SettingsOut {
-        download_dir: state.settings.lock().unwrap().settings.download_dir.clone(),
+        download_dir: st.settings.download_dir.clone(),
+        embed_thumbnail: st.settings.embed_thumbnail,
     }
+}
+
+#[tauri::command]
+pub fn set_embed_thumbnail(state: State<'_, AppState>, enabled: bool) -> bool {
+    state.settings.lock().unwrap().set_embed_thumbnail(enabled);
+    true
 }
 
 #[derive(Serialize)]
@@ -293,6 +302,7 @@ pub async fn start_download(
         }
     };
 
+    let embed_thumbnail = state.settings.lock().unwrap().settings.embed_thumbnail;
     let has_ffmpeg = ytdlp::resolve(resource_dir.as_deref())
         .ffmpeg
         .is_some();
@@ -325,6 +335,7 @@ pub async fn start_download(
             extract: pick.extract.map(|e| e.audio_format),
             quality_label,
             audio_track_label,
+            embed_thumbnail,
             warning: warning.clone(),
             resource_dir,
         },
